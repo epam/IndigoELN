@@ -8,6 +8,7 @@ plugins {
 dependencies {
     implementation(project(":common:common-aws-service"))
     implementation(project(":eln:eln-core"))
+    implementation(project(":eln:eln-flyway"))
     implementation(project(":eln:eln-core-aws"))
 }
 

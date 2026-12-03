@@ -9,7 +9,6 @@ repositories {
 }
 
 dependencies {
-    //implementation(project(":database:flyway"))
     api(project(":common:common"))
     api(project(":common:common-hibernate"))
     api(project(":common:common-indigo"))

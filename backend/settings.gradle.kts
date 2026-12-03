@@ -30,11 +30,8 @@ include("common:common-test")
 include("common:eln-quarkus-extension")
 include("common:eln-quarkus-extension-deployment")
 
-include("database:flyway")
-
-include("database:flyway")
-
 include("eln:eln-api")
+include("eln:eln-flyway")
 include("eln:eln-core")
 include("eln:eln-service")
 include("eln:eln-lambda")

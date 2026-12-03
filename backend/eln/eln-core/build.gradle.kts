@@ -12,11 +12,12 @@ dependencies {
     api(project(":signature:signature-api"))
     api(project(":sampleregistration:sampleregistration-api"))
     api("io.quarkus:quarkus-smallrye-health")
-    implementation(project(":database:flyway")) // TODO move flyway to a separate lambda and move dependency to testImplementation
+    implementation("io.quarkus:quarkus-flyway")
 
     implementation("io.quarkus:quarkus-cache")
 
     testImplementation(project(":common:common-test"))
+    testImplementation(project(":eln:eln-flyway"))
 
     // for calculation reports
     testImplementation("io.github.java-diff-utils:java-diff-utils:4.17")
