@@ -92,7 +92,8 @@ async function generateSvg(structure: string): Promise<string> {
         outputFormat: 'svg',
         'render-coloring': true,
         'render-label-mode': 'terminal-hetero',
-        'render-implicit-hydrogens-visible': false,
+        'render-implicit-hydrogens-visible': true,
+        'render-stereo-style': 'ext',
       }),
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
