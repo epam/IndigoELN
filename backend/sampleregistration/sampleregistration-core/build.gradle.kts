@@ -18,6 +18,7 @@ dependencies {
     api("io.quarkus:quarkus-flyway")
 
     testImplementation(project(":common:common-test"))
+    testImplementation(project(":sampleregistration:sampleregistration-flyway"))
 }
 
 group = "com.epam.indigoeln"

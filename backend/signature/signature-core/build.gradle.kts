@@ -25,6 +25,7 @@ dependencies {
     implementation("io.quarkiverse.openpdf:quarkus-openpdf:3.3.3")
 
     testImplementation(project(":common:common-test"))
+    testImplementation(project(":signature:signature-flyway"))
 }
 
 group = "com.epam.indigoeln"
