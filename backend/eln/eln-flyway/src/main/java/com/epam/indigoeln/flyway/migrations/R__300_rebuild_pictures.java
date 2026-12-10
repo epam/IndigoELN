@@ -39,19 +39,13 @@ public class R__300_rebuild_pictures extends BaseJavaMigration {
         int compounds = updateEach(conn,
                 "SELECT id, mol_file FROM Compound",
                 "UPDATE Compound SET picture = ? WHERE id = ?",
-                molFile -> {
-                    renderer.setRenderOptions("svg", 300, 200);
-                    return renderer.renderToBuffer(indigo.loadMolecule(molFile));
-                });
+                molFile -> renderer.renderSvg(indigo.loadMolecule(molFile), 300, 200));
         log.info("{} compound pictures rebuilt", compounds);
 
         int experiments = updateEach(conn,
                 "SELECT id, model->'reactions'->0->>'rxnfile' FROM Experiment WHERE model->'reactions'->0->>'rxnfile' IS NOT NULL",
                 "UPDATE Experiment SET picture = ? WHERE id = ?",
-                rxnFile -> {
-                    renderer.setRenderOptions("svg", 500, 200);
-                    return renderer.renderToBuffer(indigo.loadReaction(rxnFile));
-                });
+                rxnFile -> renderer.renderSvg(indigo.loadReaction(rxnFile), 500, 200));
         log.info("{} experiment pictures rebuilt", experiments);
     }
 }

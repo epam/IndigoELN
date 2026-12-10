@@ -10,12 +10,9 @@ public class IndigoRendererAPI {
     private final Indigo indigo;
     private final IndigoRenderer renderer;
 
-    public byte[] renderToBuffer(AbstractIndigoObject obj) {
-        return renderer.renderToBuffer(obj.obj);
-    }
-
-    public void setRenderOptions(String format, int width, int height) {
-        indigo.setOption("render-output-format", format);
+    // render options live in the shared Indigo session, so setting them and rendering must not interleave
+    public synchronized byte[] renderSvg(AbstractIndigoObject obj, int width, int height) {
         indigo.setOption("render-image-size", width, height);
+        return renderer.renderToBuffer(obj.obj);
     }
 }

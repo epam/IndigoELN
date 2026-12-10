@@ -31,8 +31,7 @@ public class ExperimentModelHelperService {
     IndigoRendererAPI indigoRenderer;
 
     public byte[] rebuildReactionPicture(ExperimentEntity experiment, IndigoReaction indigoReaction) {
-        indigoRenderer.setRenderOptions("svg", 500, 200);
-        return indigoRenderer.renderToBuffer(indigoReaction);
+        return indigoRenderer.renderSvg(indigoReaction, 500, 200);
     }
 
     public List<Object> makeReactionKey(Reaction reaction) {

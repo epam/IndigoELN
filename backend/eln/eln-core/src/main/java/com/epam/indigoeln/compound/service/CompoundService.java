@@ -73,8 +73,7 @@ public class CompoundService {
             compound.setMolWeight(molWeightCalculator.calculateMolWeight(laidOut.molfile(), saltCode, compound.getSaltEQ()));
             compound.setExactMass(molWeightCalculator.calculateExactMass(laidOut.molfile()));
             compound.setFormula(new MolFormula(laidOut.molecularFormula()));
-            indigoRenderer.setRenderOptions("svg", 300, 200);
-            byte[] buf = indigoRenderer.renderToBuffer(laidOut);
+            byte[] buf = indigoRenderer.renderSvg(laidOut, 300, 200);
             compound.setPicture(buf);
         }
         if (compound.getSource() == SampleSource.VIRTUAL) {
