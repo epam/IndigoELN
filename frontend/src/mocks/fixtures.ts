@@ -1,7 +1,13 @@
 import type { ACLEntry, Attachment, UserRef } from '@/lib/types/common.ts';
 import type { BuiltInDictionary, Dictionary, DictionaryItem, DictionaryItemRef } from '@/lib/types/dictionaries.ts';
 import type { GlobalSearchResult } from '@/lib/types/search.ts';
-import type { Experiment, ExperimentDetails, ExperimentRef, SignatureTemplateRef } from '@/lib/types/experiments.ts';
+import type {
+  Experiment,
+  ExperimentDetails,
+  ExperimentRef,
+  MarkedExperiment,
+  SignatureTemplateRef,
+} from '@/lib/types/experiments.ts';
 import { EXPERIMENT_STATUSES } from '@/lib/types/experiments.ts';
 import type { Notebook, NotebookDetails } from '@/lib/types/notebooks.ts';
 import type { Project, ProjectDetails, TotalCounts } from '@/lib/types/projects.ts';
@@ -74,6 +80,22 @@ export function makeExperiment(overrides: Partial<Experiment> = {}): Experiment 
     revision: 1,
     acl: [makeAclEntry('Administrator', { level: 'AUTHOR' })],
     aclCount: 1,
+    rxnfile: REACTION_RXNFILE,
+    ...overrides,
+  };
+}
+
+export function makeMarkedExperiment(overrides: Partial<MarkedExperiment> = {}): MarkedExperiment {
+  return {
+    id: '22222222-2222-2222-2222-222222222222',
+    name: '00000001-0001',
+    createdBy: ADMINISTRATOR,
+    createdAt: '2026-03-01T11:00:00Z',
+    modifiedBy: ADMINISTRATOR,
+    modifiedAt: '2026-03-04T08:15:00Z',
+    status: 'OPEN',
+    marked: true,
+    revision: 1,
     ...overrides,
   };
 }
@@ -945,28 +967,21 @@ export const EXPERIMENTS: Experiment[] = EXPERIMENT_STATUSES.map((status, index)
   }),
 );
 
-export const MARKED_EXPERIMENTS: Experiment[] = [
-  makeExperiment(),
-  makeExperiment({
+export const MARKED_EXPERIMENTS: MarkedExperiment[] = [
+  makeMarkedExperiment(),
+  makeMarkedExperiment({
     id: '55555555-5555-5555-5555-555555555555',
     name: '00000001-0012',
     status: 'SIGNING',
   }),
-  makeExperiment({
+  makeMarkedExperiment({
     id: '66666666-6666-6666-6666-666666666666',
     name: '12345678-0100',
     status: 'REJECTED',
   }),
 ];
 
-/** A tiny valid SVG, so the reaction-scheme <img> has something real to render. */
-export const REACTION_SCHEME_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 88">' +
-  '<rect width="140" height="88" fill="#fff"/>' +
-  '<text x="70" y="48" text-anchor="middle" font-size="12" fill="#242424">A + B &#8594; C</text>' +
-  '</svg>';
-
-/** The same idea for a compound: what the revision log inlines for a structure. */
+/** A tiny valid SVG for a compound: what the revision log inlines for a structure. */
 export const COMPOUND_STRUCTURE_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">' +
   '<rect width="120" height="120" fill="#fff"/>' +
@@ -1079,6 +1094,7 @@ export function makeSearchResult(overrides: Partial<GlobalSearchResult> = {}): G
     experimentStatus: 'OPEN',
     reactionRoles: [],
     revision: 3,
+    rxnfile: REACTION_RXNFILE,
     notebookCount: null,
     experimentCount: null,
     fragment: null,
@@ -1095,6 +1111,7 @@ export const SEARCH_RESULTS: GlobalSearchResult[] = [
     title: null,
     experimentStatus: null,
     revision: null,
+    rxnfile: null,
     notebookCount: 4,
     experimentCount: 37,
   }),
@@ -1105,6 +1122,7 @@ export const SEARCH_RESULTS: GlobalSearchResult[] = [
     title: null,
     experimentStatus: null,
     revision: null,
+    rxnfile: null,
     experimentCount: 12,
     createdBy: MARK,
   }),

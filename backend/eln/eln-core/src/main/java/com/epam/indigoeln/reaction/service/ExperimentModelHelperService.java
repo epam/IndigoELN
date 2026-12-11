@@ -2,11 +2,9 @@ package com.epam.indigoeln.reaction.service;
 
 import com.epam.indigoeln.compound.entity.CompoundEntity;
 import com.epam.indigoeln.compound.service.CompoundService;
-import com.epam.indigoeln.eln.entity.ExperimentEntity;
 import com.epam.indigoeln.eln.indigowrapper.IndigoAPI;
 import com.epam.indigoeln.eln.indigowrapper.IndigoMolecule;
 import com.epam.indigoeln.eln.indigowrapper.IndigoReaction;
-import com.epam.indigoeln.eln.indigowrapper.IndigoRendererAPI;
 import com.epam.indigoeln.reaction.model.*;
 import com.epam.indigoeln.reaction.util.ExperimentModelUtil;
 import com.google.common.collect.Iterables;
@@ -27,14 +25,6 @@ public class ExperimentModelHelperService {
     CompoundService compoundService;
     @Inject
     IndigoAPI indigo;
-    @Inject
-    IndigoRendererAPI indigoRenderer;
-
-    public byte[] rebuildReactionPicture(ExperimentEntity experiment, IndigoReaction indigoReaction) {
-        indigoRenderer.setRenderOptions("svg", 500, 200);
-        return indigoRenderer.renderToBuffer(indigoReaction);
-    }
-
     public List<Object> makeReactionKey(Reaction reaction) {
         List<Object> key = new ArrayList<>();
         for (ReactionRow row : Iterables.concat(reaction.getInputs(), reaction.getOutputs())) {

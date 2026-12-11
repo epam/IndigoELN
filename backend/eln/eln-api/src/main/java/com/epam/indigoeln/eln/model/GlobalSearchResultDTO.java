@@ -25,6 +25,9 @@ public class GlobalSearchResultDTO extends BaseDTO {
     private ExperimentStatus experimentStatus;
     @Nullable
     private Integer revision;
+    /** First reaction's scheme, for the thumbnail the frontend renders. Experiments only. */
+    @Nullable
+    private String rxnfile;
     /** Notebooks in this project. Projects only. */
     @Nullable
     private Integer notebookCount;

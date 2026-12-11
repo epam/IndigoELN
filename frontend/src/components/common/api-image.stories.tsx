@@ -2,11 +2,18 @@ import { http, HttpResponse } from 'msw';
 import { expect, waitFor, within } from 'storybook/test';
 
 import { ApiImage } from '@/components/common/api-image';
-import { REACTION_SCHEME_SVG } from '@/mocks/fixtures';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-const PATH = '/api/eln/experiments/11111111-1111-4111-8111-111111111111/picture?revision=3';
+// Nothing in the app uses ApiImage right now, so the endpoint is made up; only the handlers serve it.
+const PATH = '/api/test/picture';
+
+/** A tiny valid SVG, so the <img> has something real to render. */
+const PICTURE_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 88">' +
+  '<rect width="140" height="88" fill="#fff"/>' +
+  '<text x="70" y="48" text-anchor="middle" font-size="12" fill="#242424">A + B &#8594; C</text>' +
+  '</svg>';
 
 /**
  * Counts requests, so a story can assert one was *not* made. The repo's other "prove it
@@ -16,9 +23,9 @@ const PATH = '/api/eln/experiments/11111111-1111-4111-8111-111111111111/picture?
 let requests = 0;
 
 const countingHandlers = [
-  http.get('/api/eln/experiments/:id/picture', () => {
+  http.get(PATH, () => {
     requests += 1;
-    return HttpResponse.text(REACTION_SCHEME_SVG, { headers: { 'Content-Type': 'image/svg+xml' } });
+    return HttpResponse.text(PICTURE_SVG, { headers: { 'Content-Type': 'image/svg+xml' } });
   }),
 ];
 
@@ -83,7 +90,7 @@ export const LoadsOnlyWhenScrolledTo: Story = {
 /** A failed request marks the frame. */
 export const FetchFailed: Story = {
   parameters: {
-    msw: { handlers: [http.get('/api/eln/experiments/:id/picture', () => new HttpResponse(null, { status: 404 }))] },
+    msw: { handlers: [http.get(PATH, () => new HttpResponse(null, { status: 404 }))] },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

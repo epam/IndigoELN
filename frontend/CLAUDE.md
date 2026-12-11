@@ -235,8 +235,7 @@ needs more.** Raw fetch functions, query-key factories and debounce constants st
 module-private — an exported `fetchProjects` is an invitation for a component to bypass the
 cache. Three narrow exceptions, each worth stating because they look like oversights:
 
-- Non-hook calls a component really makes: `experimentPicturePath` and `COLLECTION_PAGE_SIZE`,
-  which feeds `InfiniteLoader`'s `firstLoadSkeletons`.
+- Non-hook calls a component really makes: `COLLECTION_PAGE_SIZE`, which feeds `InfiniteLoader`'s `firstLoadSkeletons`.
 - `experimentKeys` and `userKeys`, which `src/lib/query-client.ts` hashes to decide what gets
   persisted to localStorage.
 - What `collections.ts` shares between sibling api modules.
@@ -410,7 +409,7 @@ Four properties hold for both:
   it queues in `experimentWrite`'s scope and its patch fills in the row behind the dialog. Nothing
   is optimistic, which is why `useAddSample.run` resolves to whether it worked.
 - **The structure picture has three sources** (`samplePicture`), all rendered in the browser by
-  `StructureImage` (Ketcher — both sheets `prewarmKetcher()` on open): a My Materials hit's
+  `StructureImage` (Ketcher): a My Materials hit's
   `compoundID` is an ELN compound with its own molfile endpoint; a PubChem hit carries an `inchi`;
   any other hit with a `compoundID` asks its catalog for the molfile,
   `/compounds/by-catalog/{catalog}/{source}/{compoundID}/molfile`. An SRS hit's `compoundID` is an
@@ -546,7 +545,7 @@ separate `.wasm` asset to resolve), and **the payload must stay behind a dynamic
 `import()`**.
 
 Note what that does *not* say. A small ketcher-named chunk in `index.html`'s modulepreloads
-is expected: `/_auth/experiments/$id` imports `prewarmKetcher` statically, so the ~700-byte
+is expected: the `/_auth` layout imports `prewarmKetcher` statically, so the ~700-byte
 module holding it joins the entry graph while the 21 MB it dynamically imports does not.
 Leaving it there is deliberate — routing `prewarmKetcher` through a dynamic import too
 would make the preload list literally clean, at the cost of a round trip for that shim
@@ -580,12 +579,14 @@ registered instance, so a stub sitting in there breaks a real `<Editor>` as it m
 
 The first `renderStructure` on a cold page costs **~1.3 s** — ~450 ms to transfer the
 21 MB chunk (7.2 MB gzipped) and the rest to parse it and compile the WASM. Every call
-after that is 4–8 ms. `prewarmKetcher()` starts that work early and is called from
-`/_auth/experiments/$id`'s loader; it does a **throwaway render**, not just the
+after that is 4–8 ms. `prewarmKetcher()` starts that work early. Reaction thumbnails (experiment lists, search
+results) are rendered from the `rxnfile` in their payload, so Ketcher is needed on most pages:
+the `/_auth` layout calls it once on mount, from `requestIdleCallback`, so it never competes
+with the page's own first load. Nothing else calls it — a cold `renderStructure` waits for the
+same initialisation. It does a **throwaway render**, not just the
 `import()`, because Indigo defers WASM compilation until something is rendered —
 measured, the import alone still leaves ~540 ms, the throwaway render brings the first
-real call down to ~20 ms. Since it runs in a loader, switching on `defaultPreload` in
-`main.tsx` would start pulling 21 MB on link hover.
+real call down to ~20 ms.
 
 **That one shared worker is also the source of two bugs `src/lib/ketcher.ts` has to work
 around.** `ketcher-standalone` holds its Indigo worker as a module singleton (`var

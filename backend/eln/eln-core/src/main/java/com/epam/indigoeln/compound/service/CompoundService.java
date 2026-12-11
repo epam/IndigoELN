@@ -73,9 +73,6 @@ public class CompoundService {
             compound.setMolWeight(molWeightCalculator.calculateMolWeight(laidOut.molfile(), saltCode, compound.getSaltEQ()));
             compound.setExactMass(molWeightCalculator.calculateExactMass(laidOut.molfile()));
             compound.setFormula(new MolFormula(laidOut.molecularFormula()));
-            indigoRenderer.setRenderOptions("svg", 300, 200);
-            byte[] buf = indigoRenderer.renderToBuffer(laidOut);
-            compound.setPicture(buf);
         }
         if (compound.getSource() == SampleSource.VIRTUAL) {
             compound.setSource(source);
@@ -127,8 +124,8 @@ public class CompoundService {
         return new CompoundRef(null, dictionaryService.getDefault(STEREOISOMER_CODE), dictionaryService.getDefault(SALT_CODE), null, null, null, null, null, null);
     }
 
-    public byte[] getCompoundPicture(UUID compoundID) {
-        return compoundRepository.get(compoundID).getPicture();
+    public byte[] renderCompoundPicture(UUID compoundID) {
+        return indigoRenderer.renderSvg(indigo.loadMolecule(getCompoundMolfile(compoundID)), 300, 200);
     }
 
     public String getCompoundMolfile(UUID compoundID) {

@@ -24,10 +24,9 @@ vi.mock('@/lib/api', async () => {
   return { ...actual, apiFetch: (path: string, init?: { json?: unknown }) => apiFetch(path, init) };
 });
 
-/** Ketcher is 21 MB behind a dynamic import; opening the dialog only prewarms it. */
+/** Ketcher is 21 MB behind a dynamic import. */
 vi.mock('@/lib/ketcher', () => ({
   renderStructure: vi.fn().mockResolvedValue('data:image/svg+xml,'),
-  prewarmKetcher: vi.fn(),
 }));
 
 const { AnalyzeRxnDialog } = await import('@/components/experiments/analyze-rxn/analyze-rxn-dialog');

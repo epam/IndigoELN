@@ -26,7 +26,6 @@ vi.mock('@/lib/api', async () => {
 /** Ketcher is 21 MB behind a dynamic import; the sketcher is never opened here. */
 vi.mock('@/lib/ketcher', () => ({
   renderStructure: vi.fn().mockResolvedValue('data:image/svg+xml,'),
-  prewarmKetcher: vi.fn(),
 }));
 
 const { AddMaterialDialog } = await import('@/components/experiments/samples/add-material-dialog');

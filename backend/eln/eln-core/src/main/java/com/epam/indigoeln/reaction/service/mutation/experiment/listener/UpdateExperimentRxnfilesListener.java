@@ -1,7 +1,6 @@
 package com.epam.indigoeln.reaction.service.mutation.experiment.listener;
 
 import com.epam.indigoeln.eln.entity.ExperimentEntity;
-import com.epam.indigoeln.eln.indigowrapper.IndigoAPI;
 import com.epam.indigoeln.eln.indigowrapper.IndigoReaction;
 import com.epam.indigoeln.reaction.model.Reaction;
 import com.epam.indigoeln.reaction.model.ReactionAnchor;
@@ -25,9 +24,6 @@ public class UpdateExperimentRxnfilesListener implements ExperimentMutationListe
     @Inject
     ExperimentModelHelperService experimentModelHelperService;
 
-    @Inject
-    IndigoAPI indigoAPI;
-
     private final Map<ReactionAnchor, @Nullable String> oldRxnfiles = new HashMap<>();
     private final Map<ReactionAnchor, List<Object>> oldReactionKeys = new HashMap<>();
 
@@ -42,22 +38,12 @@ public class UpdateExperimentRxnfilesListener implements ExperimentMutationListe
     @Override
     public void afterRecalculate(ExperimentEntity experiment, ExperimentMutationContext context) {
         for (Reaction reaction : experiment.getModel().getReactions()) {
-            IndigoReaction indigoReaction;
             String oldRxnfile = oldRxnfiles.get(reaction.getAnchor());
             List<Object> oldReactionKey = oldReactionKeys.get(reaction.getAnchor());
-            if (!Objects.equals(oldRxnfile, reaction.getRxnfile())) {
-                // rxnfile was modified
-                indigoReaction = reaction.getRxnfile() == null ? indigoAPI.createReaction() : indigoAPI.loadReaction(reaction.getRxnfile());
-            } else if (!Objects.equals(oldReactionKey, experimentModelHelperService.makeReactionKey(reaction))) {
-                // inputs/outputs was modified, update rxnfile accordingly
-                indigoReaction = experimentModelHelperService.rebuildReactionRxnFile(reaction.getInputs(), reaction.getOutputs());
+            // if reaction inputs or outputs changed (except by modifying rxnfile directly), update rxnfile
+            if (Objects.equals(oldRxnfile, reaction.getRxnfile()) && !Objects.equals(oldReactionKey, experimentModelHelperService.makeReactionKey(reaction))) {
+                IndigoReaction indigoReaction = experimentModelHelperService.rebuildReactionRxnFile(reaction.getInputs(), reaction.getOutputs());
                 reaction.setRxnfile(indigoReaction.rxnfile());
-            } else {
-                continue; // nothing changed
-            }
-            byte[] picture = experimentModelHelperService.rebuildReactionPicture(experiment, indigoReaction);
-            if (reaction == experiment.getModel().getReactions().getFirst()) {
-                experiment.setPicture(picture);
             }
         }
     }

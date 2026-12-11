@@ -2,12 +2,11 @@ import { Link } from '@tanstack/react-router';
 import { FileText } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { ApiImage } from '@/components/common/api-image';
+import { StructureImage } from '@/components/chemistry/structure-image';
 import { AvatarStack } from '@/components/common/avatar-stack';
 import { StarButton } from '@/components/experiments/star-button';
 import { StatusBadge } from '@/components/ui/status-badge';
 
-import { experimentPicturePath } from '@/lib/api/experiments';
 import type { Experiment } from '@/lib/types/experiments.ts';
 import { EXPERIMENT_STATUS_LABELS } from '@/lib/types/experiments.ts';
 import { formatDate } from '@/lib/utils.ts';
@@ -48,11 +47,7 @@ export function ExperimentCard({ item: experiment }: { item: Experiment }) {
         <StarButton experimentId={experiment.id} marked={experiment.marked} />
       </header>
 
-      <ApiImage
-        path={experimentPicturePath(experiment.id, experiment.revision)}
-        alt="Reaction scheme"
-        className="h-[160px] w-full"
-      />
+      <StructureImage structure={experiment.rxnfile} alt="Reaction scheme" className="h-[160px] w-full" />
 
       <dl className="flex flex-col gap-1">
         <Row label="Last Edited">

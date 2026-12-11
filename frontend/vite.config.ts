@@ -19,7 +19,10 @@ import type {PluginOption} from 'vite';
 // The target must be the CloudFront domain, not the API Gateway URL directly:
 // CloudFront injects the X-API-Secret header the API origin expects
 // (CloudFrontStack.java, apiBehavior).
-const API_TARGET = 'https://indigo-eln-dev.test.lifescience.opensource.epam.com';
+//
+// API_TARGET overrides it — `dev:compose` points it at the docker-compose nginx, which plays
+// CloudFront's part and injects the secret itself (deployment-compose/nginx/nginx.conf).
+const API_TARGET = process.env.API_TARGET ?? 'https://indigo-eln-dev.test.lifescience.opensource.epam.com';
 
 // Playwright's bundled Chromium needs a set of system libraries that only
 // `playwright install --with-deps` (i.e. root) can put in place. On a machine that already

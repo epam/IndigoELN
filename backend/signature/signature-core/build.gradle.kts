@@ -9,7 +9,6 @@ repositories {
 }
 
 dependencies {
-    //implementation(project(":database:flyway"))
     api(project(":common:common"))
     api(project(":common:common-hibernate"))
     api(project(":signature:signature-api"))
@@ -26,6 +25,7 @@ dependencies {
     implementation("io.quarkiverse.openpdf:quarkus-openpdf:3.3.3")
 
     testImplementation(project(":common:common-test"))
+    testImplementation(project(":signature:signature-flyway"))
 }
 
 group = "com.epam.indigoeln"
