@@ -22,6 +22,7 @@ import com.epam.indigoeln.eln.model.ExperimentDTO;
 import com.epam.indigoeln.eln.model.ExperimentDetailsDTO;
 import com.epam.indigoeln.eln.model.ExperimentEditRequest;
 import com.epam.indigoeln.eln.model.ExperimentRequest;
+import com.epam.indigoeln.eln.model.MarkedExperimentDTO;
 import com.epam.indigoeln.eln.model.NotebookDTO;
 import com.epam.indigoeln.eln.model.NotebookDetailsDTO;
 import com.epam.indigoeln.eln.model.NotebookEditRequest;
@@ -580,11 +581,11 @@ class PermissionsTest extends ELNBaseTest {
         experimentClient.updateExperimentAccess(experiment.getId(), AccessForm.of(LISA_USERNAME, VIEW));
         withUser(LISA_USERNAME, () -> {
             experimentClient.markExperiment(experiment.getId());
-            assertThat(experimentClient.getMarkedExperiments()).extracting(ExperimentDTO::getId).contains(experiment.getId());
+            assertThat(experimentClient.getMarkedExperiments()).extracting(MarkedExperimentDTO::getId).contains(experiment.getId());
         });
         experimentClient.updateExperimentAccess(experiment.getId(), AccessForm.of(LISA_USERNAME, NONE));
         withUser(LISA_USERNAME, () -> {
-            assertThat(experimentClient.getMarkedExperiments()).extracting(ExperimentDTO::getId).doesNotContain(experiment.getId());
+            assertThat(experimentClient.getMarkedExperiments()).extracting(MarkedExperimentDTO::getId).doesNotContain(experiment.getId());
         });
     }
 

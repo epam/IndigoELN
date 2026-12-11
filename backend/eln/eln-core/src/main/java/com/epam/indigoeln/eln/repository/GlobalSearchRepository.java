@@ -48,6 +48,7 @@ import org.hibernate.query.criteria.JpaCteCriteria;
 import org.hibernate.query.criteria.JpaDerivedRoot;
 import org.hibernate.query.criteria.JpaEntityJoin;
 import org.hibernate.query.criteria.JpaJoin;
+import org.hibernate.query.criteria.JpaListJoin;
 import org.hibernate.query.criteria.JpaRoot;
 import org.hibernate.query.criteria.JpaSetJoin;
 import org.hibernate.query.criteria.JpaSubQuery;
@@ -132,6 +133,7 @@ public class GlobalSearchRepository {
                     item.setName(tuple.get(++fieldNo, String.class));
                     item.setTitle(tuple.get(++fieldNo, String.class));
                     item.setExperimentStatus(tuple.get(++fieldNo, ExperimentStatus.class));
+                    item.setRxnfile(tuple.get(++fieldNo, String.class));
                     if (hasFullTextSearch) {
                         item.setFragment(tuple.get(++fieldNo, String.class));
                     }
@@ -306,6 +308,9 @@ public class GlobalSearchRepository {
 
             JpaEntityJoin<Tuple, ExperimentEntity> experiment = page.join(ExperimentEntity.class, JoinType.LEFT);
             experiment.on(equal(experiment.get(ExperimentEntity_.id), page.get("id")));
+            // first reaction's scheme, for the thumbnail the frontend renders
+            JpaListJoin<ExperimentEntity, String> rxnfile = experiment.join(ExperimentEntity_.searchRxnfiles, JoinType.LEFT);
+            rxnfile.on(equal(rxnfile.index(), 0));
             JpaEntityJoin<Tuple, ProjectEntity> project = page.join(ProjectEntity.class, JoinType.LEFT);
             project.on(equal(project.get(ProjectEntity_.id), page.get("id")));
             JpaEntityJoin<Tuple, NotebookEntity> notebook = page.join(NotebookEntity.class, JoinType.LEFT);
@@ -345,7 +350,8 @@ public class GlobalSearchRepository {
                     experiment.get(ExperimentEntity_.revision),
                     name,
                     experiment.get(ExperimentEntity_.title),
-                    experiment.get(ExperimentEntity_.status)
+                    experiment.get(ExperimentEntity_.status),
+                    rxnfile
             );
             if (hasFullTextSearch) {
                 columns.add(criteriaFunctions.fullTextHeadline(description, request.getQuery(), "StartSel=<mark>,StopSel=</mark>"));

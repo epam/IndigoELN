@@ -270,7 +270,7 @@ public class PatchFormatter {
     }
 
     private String generateCompoundImage(UUID compoundID) {
-        byte[] bytes = compoundService.getCompoundPicture(compoundID);
+        byte[] bytes = compoundService.renderCompoundPicture(compoundID);
         return new String(bytes, StandardCharsets.UTF_8);
     }
 }

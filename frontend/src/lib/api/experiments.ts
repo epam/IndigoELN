@@ -26,6 +26,7 @@ import type {
   ExperimentFilters,
   ExperimentRef,
   ExperimentRequest,
+  MarkedExperiment,
   ModelPatch,
   SignatureTemplateRef,
   WorkflowAction,
@@ -503,8 +504,8 @@ export function useExperimentSuggestions(search: string) {
 }
 
 /** Unpaged: ExperimentAPI.getMarkedExperiments returns the full list. */
-function fetchMarkedExperiments(): Promise<Experiment[]> {
-  return apiFetch<Experiment[]>('/api/eln/experiments/marked');
+function fetchMarkedExperiments(): Promise<MarkedExperiment[]> {
+  return apiFetch<MarkedExperiment[]>('/api/eln/experiments/marked');
 }
 
 export function useMarkedExperiments() {
@@ -582,16 +583,6 @@ export function useToggleMark() {
       patchExperimentDetails(queryClient, id, (experiment) => ({ ...experiment, marked }));
     },
   });
-}
-
-/**
- * Where to fetch an experiment's reaction scheme. `revision` is a cache-buster only —
- * ExperimentResource ignores it, and the endpoint declares a 30-day cache — so putting it
- * in the path is also what keeps the client-side cache entry correct.
- */
-export function experimentPicturePath(id: string, revision: number | null): string {
-  const query = revision === null ? '' : `?revision=${revision}`;
-  return `/api/eln/experiments/${id}/picture${query}`;
 }
 
 /**

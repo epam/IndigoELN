@@ -16,6 +16,7 @@ import com.epam.indigoeln.eln.model.ExperimentEditRequest;
 import com.epam.indigoeln.eln.model.ExperimentRef;
 import com.epam.indigoeln.eln.model.ExperimentRequest;
 import com.epam.indigoeln.eln.model.ExperimentStatus;
+import com.epam.indigoeln.eln.model.MarkedExperimentDTO;
 import com.epam.indigoeln.eln.model.MutationResponse;
 import com.epam.indigoeln.eln.model.RevisionSummaryDTO;
 import com.epam.indigoeln.eln.model.SignatureTemplateRef;
@@ -71,7 +72,7 @@ public class ExperimentResource implements ExperimentAPI {
     }
 
     @Override
-    public List<ExperimentDTO> getMarkedExperiments() {
+    public List<MarkedExperimentDTO> getMarkedExperiments() {
         return experimentService.getMarkedExperiments();
     }
 
@@ -93,12 +94,6 @@ public class ExperimentResource implements ExperimentAPI {
     @Override
     public void deleteExperimentAttachment(UUID experimentId, UUID attachmentId) {
         attachmentService.deleteExperimentAttachment(experimentId, attachmentId);
-    }
-
-    @Override
-    public byte[] getExperimentPicture(UUID experimentId, @Nullable Integer revision) {
-        // revision is only used to prevent browser from using cached version when revision change
-        return experimentService.getExperimentPicture(experimentId);
     }
 
     @Override
@@ -129,12 +124,6 @@ public class ExperimentResource implements ExperimentAPI {
     @Override
     public Map<InputAnchor, String> analyzeRXN(UUID experimentId, ReactionAnchor reactionAnchor) {
         return experimentService.analyzeRXN(experimentId, reactionAnchor);
-    }
-
-    @Override
-    public byte[] getReactionPicture(UUID experimentId, ReactionAnchor reactionAnchor, @Nullable Integer revision) {
-        // revision is only used to prevent browser from using cached version when revision change
-        return experimentService.getReactionPicture(experimentId, reactionAnchor);
     }
 
     @Override

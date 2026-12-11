@@ -3,9 +3,8 @@ import { Briefcase, FlaskConical, NotebookText } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { createContext, use } from 'react';
 
-import { ApiImage } from '@/components/common/api-image';
+import { StructureImage } from '@/components/chemistry/structure-image';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { experimentPicturePath } from '@/lib/api/experiments';
 import { EXPERIMENT_STATUS_LABELS } from '@/lib/types/experiments.ts';
 import type { GlobalSearchResult, SearchEntityType } from '@/lib/types/search.ts';
 import { REACTION_ROLE_LABELS, SEARCH_ENTITY_LABELS } from '@/lib/types/search.ts';
@@ -102,11 +101,7 @@ function Body({ item }: { item: GlobalSearchResult }) {
 
       <div className="flex items-start gap-4">
         {item.type === 'EXPERIMENT' && (
-          <ApiImage
-            path={experimentPicturePath(item.id, item.revision)}
-            alt="Reaction scheme"
-            className="h-[88px] w-[140px]"
-          />
+          <StructureImage structure={item.rxnfile} alt="Reaction scheme" className="h-[88px] w-[140px]" />
         )}
         <Columns item={item} />
       </div>

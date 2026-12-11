@@ -76,10 +76,6 @@ public class CompoundEntity extends IdentifiableEntity {
     @Basic(fetch = FetchType.LAZY)
     private String molFile;
 
-    @NotNull
-    @Basic(fetch = FetchType.LAZY)
-    private byte[] picture;
-
     public CompoundEntity(SampleSource source, @Nullable String compoundKey, String canSmiles, DictionaryItemEntity stereoisomerCode, DictionaryItemEntity saltCode, @Nullable BigDecimal saltEQ) {
         this.source = source;
         this.compoundKey = compoundKey;

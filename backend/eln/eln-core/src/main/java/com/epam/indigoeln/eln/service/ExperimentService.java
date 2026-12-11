@@ -29,6 +29,7 @@ import com.epam.indigoeln.eln.model.ExperimentEditRequest;
 import com.epam.indigoeln.eln.model.ExperimentRef;
 import com.epam.indigoeln.eln.model.ExperimentRequest;
 import com.epam.indigoeln.eln.model.ExperimentStatus;
+import com.epam.indigoeln.eln.model.MarkedExperimentDTO;
 import com.epam.indigoeln.eln.model.MutationResponse;
 import com.epam.indigoeln.eln.model.RevisionSummaryDTO;
 import com.epam.indigoeln.eln.model.SampleSource;
@@ -91,15 +92,12 @@ import static com.epam.indigoeln.eln.model.ApplicationPermission.EDIT_EXPERIMENT
 import static com.epam.indigoeln.eln.model.ApplicationPermission.MANAGE_EXPERIMENT_ACCESS;
 import static com.epam.indigoeln.eln.model.ApplicationPermission.SUBMIT_EXPERIMENTS;
 import static com.epam.indigoeln.eln.model.ApplicationPermission.VIEW_EXPERIMENTS;
-import static com.google.common.base.Preconditions.checkNotNull;
 
 @Slf4j
 @DataAccess
 @Transactional
 @ApplicationScoped
 public class ExperimentService {
-
-    static final byte[] EMPTY_PICTURE = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>".getBytes(StandardCharsets.UTF_8);
 
     static final String[] NAME_PROPERTIES = {"PUBCHEM_IUPAC_TRADITIONAL_NAME", "PUBCHEM_IUPAC_SYSTEMATIC_NAME", "PUBCHEM_IUPAC_OPENEYE_NAME"};
 
@@ -156,7 +154,7 @@ public class ExperimentService {
         return experimentRepository.findAll(notebookId, search, sort, currentUser, statuses, paging, showAll);
     }
 
-    public List<ExperimentDTO> getMarkedExperiments() {
+    public List<MarkedExperimentDTO> getMarkedExperiments() {
         boolean showAll = userService.getCurrentUser().getPermissions().contains(VIEW_EXPERIMENTS);
         return experimentRepository.findMarked(showAll);
     }
@@ -236,21 +234,6 @@ public class ExperimentService {
         return response;
     }
 
-    public byte[] getExperimentPicture(UUID experimentId) {
-        ExperimentEntity experiment = experimentRepository.get(experimentId);
-        aclService.ensureAccess(experiment, VIEW_EXPERIMENTS);
-        return experiment.getPicture() != null ? experiment.getPicture() : EMPTY_PICTURE;
-    }
-
-    public byte[] getReactionPicture(UUID experimentId, ReactionAnchor reactionAnchor) {
-        // TODO generate on the fly from reaction rxnfile; shouldn't be heavyweight, because it will only be used when editing experiment, and most of the calls should be cached
-        ExperimentEntity experiment = experimentRepository.get(experimentId);
-        aclService.ensureAccess(experiment, VIEW_EXPERIMENTS);
-        Reaction reaction = experiment.getModel().locate(reactionAnchor);
-        checkNotNull(reaction); // reaction is not used for now, but will be used with multi-reaction experiments
-        return experiment.getPicture() != null ? experiment.getPicture() : EMPTY_PICTURE;
-    }
-
     public Map<InputAnchor, String> analyzeRXN(UUID experimentId, ReactionAnchor reactionAnchor) {
         ExperimentEntity experiment = experimentRepository.get(experimentId);
         aclService.ensureAccess(experiment, VIEW_EXPERIMENTS);
@@ -289,7 +272,7 @@ public class ExperimentService {
         ReportsAPI.ExperimentReportDataDTO data = new ReportsAPI.ExperimentReportDataDTO(
                 projectMapper.entityToDTO(experiment.getProject()),
                 experimentDetails,
-                experiment.getPicture() != null ? new String(experiment.getPicture(), StandardCharsets.UTF_8) : null
+                renderReportPicture(experiment)
         );
         try (Response response = reportsClient.generateExperimentReport(data)) {
             String contentType = response.getHeaderString(HttpHeaders.CONTENT_TYPE);
@@ -302,6 +285,15 @@ public class ExperimentService {
             };
             return new ExperimentReportContent(body, contentDisposition, contentType, filename);
         }
+    }
+
+    private @Nullable String renderReportPicture(ExperimentEntity experiment) {
+        List<Reaction> reactions = experiment.getModel().getReactions();
+        String rxnfile = reactions.isEmpty() ? null : reactions.getFirst().getRxnfile();
+        if (rxnfile == null) {
+            return null;
+        }
+        return new String(indigoRenderer.renderSvg(indigo.loadReaction(rxnfile), 500, 200), StandardCharsets.UTF_8);
     }
 
     public List<RevisionSummaryDTO> getExperimentRevisions(UUID experimentId, @Nullable Boolean flatten) {

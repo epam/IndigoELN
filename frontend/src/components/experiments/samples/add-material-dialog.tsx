@@ -1,6 +1,6 @@
 import { Search } from 'lucide-react';
 import type { SubmitEvent } from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { SchemeEditor } from '@/components/chemistry/scheme-editor';
 import type { StructureEditorResult } from '@/components/chemistry/structure-editor-dialog';
@@ -18,7 +18,6 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useAddMaterial } from '@/lib/hooks/experiments/use-add-material';
-import { prewarmKetcher } from '@/lib/ketcher';
 import { getAllInputSampleKeys } from '@/lib/reactions';
 import { notifyAndThrow } from '@/lib/toast';
 
@@ -76,10 +75,6 @@ export function AddMaterialDialog({
 
   const addMaterial = useAddMaterial(experiment, reaction);
   const boundSamples = useMemo(() => getAllInputSampleKeys(reaction), [reaction]);
-  // PubChem hits are drawn by Ketcher; start its ~1.3 s cold load before the first one is shown.
-  useEffect(() => {
-    if (open) prewarmKetcher();
-  }, [open]);
   // `SampleResults` reports through this on every count change, so it has to keep its identity
   // or the effect behind it would loop.
   const handleCountChange = useCallback((next: string | null) => setCount(next), []);
