@@ -51,12 +51,18 @@ let ownHandler: unknown;
  * so a stub sitting in there breaks a real <Editor> as it mounts.
  */
 function structService(): Promise<StructService> {
-  servicePromise ??= import('ketcher-standalone').then((module) => {
-    const service = new module.StandaloneStructServiceProvider().createStructService({});
-    (service as unknown as { getStandardServerOptions: () => object }).getStandardServerOptions = () => ({});
-    ownHandler = (service as unknown as WorkerHolder).worker.onmessage;
-    return service;
-  });
+  servicePromise ??= import('ketcher-standalone')
+    .then((module) => {
+      const service = new module.StandaloneStructServiceProvider().createStructService({});
+      (service as unknown as { getStandardServerOptions: () => object }).getStandardServerOptions = () => ({});
+      ownHandler = (service as unknown as WorkerHolder).worker.onmessage;
+      return service;
+    })
+    .catch((error: unknown) => {
+      // A kept rejection would fail every later render until the page is reloaded.
+      servicePromise = undefined;
+      throw error;
+    });
   return servicePromise;
 }
 
