@@ -78,6 +78,7 @@
     "eslint-plugin-storybook": "^10.5.10",
     "globals": "^17.11.0",
     "jsdom": "^30.0.1",
+    "lefthook": "^2.3.2",
     "msw": "^2.15.0",
     "msw-storybook-addon": "^3.0.0",
     "playwright": "^1.62.1",

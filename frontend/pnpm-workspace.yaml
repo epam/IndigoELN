@@ -1,6 +1,7 @@
 # pnpm blocks dependency lifecycle scripts unless they are allowed here.
 # esbuild's postinstall places the platform binary; msw's regenerates
-# public/mockServiceWorker.js.
+# public/mockServiceWorker.js; lefthook's installs the git hooks from ../.lefthook.yml.
 allowBuilds:
   esbuild: true
+  lefthook: true
   msw: true
