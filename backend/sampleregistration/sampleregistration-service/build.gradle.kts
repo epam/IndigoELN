@@ -30,6 +30,11 @@ tasks.withType<Test> {
     environment("NATIVE_LIB_PATH", "${projectDir}/build/nativelibs")
 }
 
+tasks.withType<io.quarkus.gradle.tasks.QuarkusDev> {
+    dependsOn(copyNativeLibs)
+    environmentVariables.set(mapOf("NATIVE_LIB_PATH" to "${projectDir}/build/nativelibs"))
+}
+
 val buildDocker = tasks.register<Exec>("buildDocker") {
     outputs.upToDateWhen { false }
     commandLine("docker", "build", "-f", "src/main/docker/Dockerfile.jvm", "-t", "indigoeln/sampleregistration-service:built", ".")
