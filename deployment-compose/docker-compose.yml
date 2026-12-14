@@ -73,6 +73,9 @@ services:
       QUARKUS_REST_CLIENT_REPORTS_API_URL: "http://nginx:80/"
       QUARKUS_REST_CLIENT_SAMPLEREGISTRATION_API_URL: "http://nginx:80/"
       QUARKUS_LOG_CONSOLE_FORMAT: "[ELN] %d{HH:mm:ss} %-5p [%c{2.}] (%t) %s%e%n"
+      ELN_STORAGE_LOCAL_ROOT: "/deployments/data"
+    volumes:
+      - eln-data:/deployments/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -213,3 +216,4 @@ services:
 
 volumes:
   pgdata:
+  eln-data:

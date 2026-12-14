@@ -27,9 +27,10 @@ val readme = """
     THIRD-PARTY-NOTICES.txt lists every bundled library with its license. License and NOTICE files
     shipped inside the libraries are reproduced in the subdirectories next to it.
 
-    Base image: registry.access.redhat.com/ubi9/openjdk-25, used unmodified. Its packages carry
-    their own licenses under /usr/share/licenses. Source code is available from Red Hat as UBI
-    source containers (https://catalog.redhat.com/software/base-images).
+    Base image: registry.access.redhat.com/ubi9/openjdk-25-runtime, with the UBI fontconfig package
+    and its dependencies added in the eln and reports images. Its packages carry their own licenses
+    under /usr/share/licenses. Source code is available from Red Hat as UBI source containers
+    (https://catalog.redhat.com/software/base-images).
 
     LGPL-licensed libraries listed in THIRD-PARTY-NOTICES.txt (such as JasperReports and OpenPDF)
     are included as unmodified, separate jar files in /deployments/lib and may be replaced with
