@@ -540,7 +540,7 @@ Note that `Combobox.Empty` is the popup's `role="status"` live region: Base UI r
 
 ### Chemistry — Ketcher
 
-`ketcher-react` / `ketcher-standalone` / `ketcher-core` 3.17.2. Together they are ~28 MB
+`ketcher-react` / `ketcher-standalone` / `ketcher-core` 3.21.0. Together they are ~28 MB
 (the Indigo WASM is base64-inlined into `ketcher-standalone`'s bundle, so there is no
 separate `.wasm` asset to resolve), and **the payload must stay behind a dynamic
 `import()`**.
@@ -565,13 +565,18 @@ Two modules, and only these two, touch the packages:
 | `src/components/chemistry/ketcher-editor.tsx` | the `<Editor>` itself; reached only via `lazy(() => import(…))` from `structure-editor-dialog.tsx` |
 | `src/lib/ketcher.ts` | headless SVG rendering for previews, plus the cache |
 
+Ketcher packages depend on each other as `"*"`, so after an upgrade check that the lockfile holds
+a single `ketcher-core`; a leftover old one satisfies the range and breaks the build.
+`ketcher-core` also imports `events` without declaring it, which `packageExtensions` in
+`pnpm-workspace.yaml` makes up for: without it the build is green and the sketcher never mounts.
+
 `vite.config.ts` defines `global: 'globalThis'` — Ketcher's bundles were built for webpack
-and reference the bare `global`; without it the editor throws on mount. Nothing else is
-needed: the reported SWC crash (epam/ketcher#5565) does not apply here because this app
+and reference the bare `global`; without it the editor throws on mount. No other Vite
+configuration is needed: the reported SWC crash (epam/ketcher#5565) does not apply here because this app
 uses `@vitejs/plugin-react` (Babel), not `-swc`.
 
 **`renderStructure` overrides `getStandardServerOptions` on its own struct service.**
-Ketcher 3.17 has no headless rendering path: every struct-service call resolves its Indigo
+Ketcher 3.21 has no headless rendering path: every struct-service call resolves its Indigo
 defaults by looking the *calling editor* up in the global `ketcherProvider` and reading
 render settings off it, so a service with no editor throws `there are no ketcherId`. The
 override short-circuits that to Indigo's defaults. Registering a fake instance in the

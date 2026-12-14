@@ -15,7 +15,7 @@ pluginManagement {
 }
 
 plugins {
-    id("io.github.ben-manes.versions.settings") version "0.64.0"
+    id("io.github.ben-manes.versions.settings") version "0.67.0"
 }
 
 include("common:common")

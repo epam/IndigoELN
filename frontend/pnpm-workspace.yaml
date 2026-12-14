@@ -5,3 +5,11 @@ allowBuilds:
   esbuild: true
   lefthook: true
   msw: true
+
+# ketcher-core 3.21 imports Node's `events` without declaring it. Vite then stubs the module out
+# and the sketcher never mounts ("EventEmitter is not a constructor"), while the build stays
+# green. This supplies the browser implementation; drop it once ketcher-core declares its own.
+packageExtensions:
+  ketcher-core:
+    dependencies:
+      events: ^3.3.0

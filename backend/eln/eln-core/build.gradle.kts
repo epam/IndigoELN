@@ -19,7 +19,7 @@ dependencies {
     testImplementation(project(":common:common-test"))
 
     // for calculation reports
-    testImplementation("io.github.java-diff-utils:java-diff-utils:4.17")
+    testImplementation("io.github.java-diff-utils:java-diff-utils:4.18")
 }
 
 group = "com.epam.indigoeln"

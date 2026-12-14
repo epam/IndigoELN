@@ -9,7 +9,7 @@ quarkusExtension {
 
 dependencies {
     implementation("io.quarkus:quarkus-arc")
-    implementation("org.jspecify:jspecify:1.0.1")
+    implementation("org.jspecify:jspecify")
 }
 
 group = "com.epam.indigoeln"
