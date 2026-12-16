@@ -13,6 +13,8 @@ import com.epam.indigoeln.eln.model.ExperimentDetailsDTO;
 import com.epam.indigoeln.eln.model.ExperimentEditRequest;
 import com.epam.indigoeln.eln.model.ExperimentRequest;
 import com.epam.indigoeln.eln.model.ExperimentStatus;
+import com.epam.indigoeln.eln.model.GlobalSearchRequest;
+import com.epam.indigoeln.eln.model.GlobalSearchResultDTO;
 import com.epam.indigoeln.eln.model.HealthHazardRef;
 import com.epam.indigoeln.eln.model.NotebookDetailsDTO;
 import com.epam.indigoeln.eln.model.ProjectCodeRef;
@@ -34,10 +36,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openapitools.jackson.nullable.JsonNullable;
 
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -356,22 +357,35 @@ class ExperimentServiceTest extends ELNBaseTest {
     }
 
     @Test
-    @SneakyThrows
-    void testGetPicture() {
-        ExperimentObject experiment = createExperiment(notebook, new ExperimentRequest(emptyTemplateID));
-        byte[] response = experimentClient.getExperimentPicture(experiment.id(), experiment.revision());
-        assertThat(response).containsExactly(ExperimentService.EMPTY_PICTURE);
-        response = experimentClient.getReactionPicture(experiment.id(), experiment.reaction().getAnchor(), experiment.revision());
-        assertThat(response).containsExactly(ExperimentService.EMPTY_PICTURE);
+    void testRxnfileInListAndSearch() {
+        // the database is cleaned per class, so look the experiment up by something only it has
+        ExperimentObject experiment = createExperiment(notebook, new ExperimentRequest(emptyTemplateID, "rxnfilepayloadxyz", null, null));
+        assertThat(experimentClient.getNotebookExperiments(notebook.getId(), null, null, null, null, Paging.DEFAULT).getItems())
+                .singleElement().extracting(ExperimentDTO::getRxnfile).isNull();
+        assertThat(searchExperiment(experiment.id()).getRxnfile()).isNull();
 
         experiment.mutateSetSchemeFromResource("/reaction.rxn");
 
-        response = experimentClient.getExperimentPicture(experiment.id(), experiment.revision());
-        assertThat(response).isNotEqualTo(ExperimentService.EMPTY_PICTURE);
-        Files.write(Paths.get("build/picture.svg"), response);
-        response = experimentClient.getReactionPicture(experiment.id(), experiment.reaction().getAnchor(), experiment.revision());
-        assertThat(response).isNotEqualTo(ExperimentService.EMPTY_PICTURE);
-        assertThat(FeignUtil.getLastResponse().headers().get(HttpHeaders.CONTENT_TYPE).iterator().next()).isEqualTo("image/svg+xml");
+        String rxnfile = experiment.reaction().getRxnfile();
+        assertThat(rxnfile).contains("$RXN");
+        assertThat(experimentClient.getNotebookExperiments(notebook.getId(), null, null, null, null, Paging.DEFAULT).getItems())
+                .singleElement().extracting(ExperimentDTO::getRxnfile).isEqualTo(rxnfile);
+        assertThat(searchExperiment(experiment.id()).getRxnfile()).isEqualTo(rxnfile);
+    }
+
+    private GlobalSearchResultDTO searchExperiment(UUID id) {
+        return globalSearchClient.search(new GlobalSearchRequest().withQuery("rxnfilepayloadxyz"), Paging.DEFAULT).getItems().stream()
+                .filter(r -> r.getId().equals(id))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Test
+    void testCompoundMolfileIsCached() {
+        ExperimentObject experiment = createExperiment(notebook, new ExperimentRequest(emptyTemplateID));
+        experiment.mutateSetSchemeFromResource("/reaction.rxn");
+        UUID compoundID = Objects.requireNonNull(experiment.reaction().getInputs().getFirst().getCompound().getCompoundID());
+        assertThat(compoundClient.getCompoundMolfile(compoundID)).contains("M  END");
         CacheControl cacheControl = RuntimeDelegate.getInstance().createHeaderDelegate(CacheControl.class).fromString(FeignUtil.getLastResponse().headers().get("Cache-Control").iterator().next());
         assertThat(cacheControl.getMaxAge()).isPositive();
     }

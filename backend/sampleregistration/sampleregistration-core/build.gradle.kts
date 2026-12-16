@@ -9,7 +9,6 @@ repositories {
 }
 
 dependencies {
-    //implementation(project(":database:flyway"))
     api(project(":common:common"))
     api(project(":common:common-hibernate"))
     api(project(":common:common-indigo"))
@@ -19,6 +18,7 @@ dependencies {
     api("io.quarkus:quarkus-flyway")
 
     testImplementation(project(":common:common-test"))
+    testImplementation(project(":sampleregistration:sampleregistration-flyway"))
 }
 
 group = "com.epam.indigoeln"

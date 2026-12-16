@@ -265,13 +265,12 @@ public class PatchFormatter {
 
     private String generateRxnfileImage(String rxnfile) {
         IndigoReaction reaction = indigo.loadReaction(rxnfile);
-        indigoRenderer.setRenderOptions("svg", 500, 200);
-        byte[] bytes = indigoRenderer.renderToBuffer(reaction);
+        byte[] bytes = indigoRenderer.renderSvg(reaction, 500, 200);
         return new String(bytes, StandardCharsets.UTF_8);
     }
 
     private String generateCompoundImage(UUID compoundID) {
-        byte[] bytes = compoundService.getCompoundPicture(compoundID);
+        byte[] bytes = compoundService.renderCompoundPicture(compoundID);
         return new String(bytes, StandardCharsets.UTF_8);
     }
 }

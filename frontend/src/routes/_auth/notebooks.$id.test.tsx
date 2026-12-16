@@ -6,6 +6,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EXPERIMENTS, makeCurrentUser, makeNotebookDetails } from '@/mocks/fixtures';
 
+// The `_auth` layout prewarms Ketcher, which would pull in 21 MB for real; experiment thumbnails render through it.
+vi.mock('@/lib/ketcher', () => ({
+  prewarmKetcher: vi.fn(),
+  renderStructure: vi.fn().mockResolvedValue('data:image/svg+xml;base64,PHN2Zy8+'),
+}));
+
 vi.mock('@/lib/auth', () => ({
   auth: { getAccessToken: async () => 'token', requireLogin: async () => false, signOut: vi.fn() },
 }));

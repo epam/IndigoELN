@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { SampleResults } from '@/components/experiments/samples/sample-results';
 import { Button } from '@/components/ui/button';
@@ -7,7 +7,6 @@ import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
 import { useResolveInput } from '@/lib/hooks/experiments/use-resolve-input';
-import { prewarmKetcher } from '@/lib/ketcher';
 import { getAllInputSampleKeys } from '@/lib/reactions';
 
 import type { ExperimentDetails } from '@/lib/types/experiments.ts';
@@ -58,10 +57,6 @@ export function AnalyzeRxnDialog({
 
   const resolve = useResolveInput(experiment, reaction);
   const boundSamples = useMemo(() => getAllInputSampleKeys(reaction), [reaction]);
-  // PubChem hits are drawn by Ketcher; start its ~1.3 s cold load before the first one is shown.
-  useEffect(() => {
-    if (open) prewarmKetcher();
-  }, [open]);
 
   /**
    * In `reaction.inputs` order rather than the map's, so the tabs read left to right the way the

@@ -147,7 +147,12 @@ export interface BaseExperiment extends BaseDTO {
 export interface Experiment extends BaseExperiment {
   acl: ACLEntry[];
   aclCount: number;
+  /** The first reaction's scheme, rendered in the browser; null when there is none yet. */
+  rxnfile: string | null;
 }
+
+/** A starred experiment: the sidebar lists it by name and status only, so no ACL and no scheme. */
+export type MarkedExperiment = BaseExperiment;
 
 /**
  * What a notebook's experiment list is filtered by: the three `ActionBar` sets, plus the

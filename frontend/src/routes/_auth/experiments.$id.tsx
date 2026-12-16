@@ -7,7 +7,6 @@ import { ExperimentPageSkeleton } from '@/components/experiments/details/experim
 import { useExperiment } from '@/lib/api/experiments';
 import { useTemplate } from '@/lib/api/templates';
 import { usePageTitle } from '@/lib/hooks/use-page-title';
-import { prewarmKetcher } from '@/lib/ketcher';
 import { z } from '@/lib/zod';
 
 /**
@@ -22,12 +21,6 @@ const searchSchema = z.object({
 
 export const Route = createFileRoute('/_auth/experiments/$id')({
   validateSearch: searchSchema,
-  // An experiment shows a reaction scheme, and Ketcher's first render costs ~1.2 s of
-  // module fetch and WASM compile. Starting it as the route loads overlaps that with
-  // everything else instead of stacking it on top.
-  loader: () => {
-    prewarmKetcher();
-  },
   component: ExperimentPage,
 });
 

@@ -123,8 +123,10 @@ export interface GlobalSearchResult extends BaseDTO {
   /** Experiments only, and only when the request carried a `moleculeStructure`: the roles
    * the searched molecule occurs under in this experiment. Empty otherwise. */
   reactionRoles: ReactionRole[];
-  /** Experiments only. Busts the picture endpoint's 30-day cache. */
+  /** Experiments only. */
   revision: number | null;
+  /** Experiments only: the first reaction's scheme, rendered in the browser; null when there is none yet. */
+  rxnfile: string | null;
   /** Projects only. */
   notebookCount: number | null;
   /** Projects and notebooks. */

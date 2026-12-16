@@ -27,7 +27,10 @@ public abstract class ExperimentMapper extends AbstractMapper {
     
     @Mapping(target = "acl", ignore = true)
     @Mapping(target = "aclCount", ignore = true)
+    @Mapping(target = "rxnfile", expression = "java(entity.getSearchRxnfiles().isEmpty() ? null : entity.getSearchRxnfiles().getFirst())")
     public abstract ExperimentDTO entityToDTO(ExperimentEntity entity);
+
+    public abstract MarkedExperimentDTO entityToMarkedDTO(ExperimentEntity entity);
 
     @AfterMapping
     protected void mapShortACL(ExperimentEntity entity, @MappingTarget ExperimentDTO dto) {

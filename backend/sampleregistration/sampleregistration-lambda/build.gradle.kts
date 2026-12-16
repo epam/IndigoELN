@@ -7,7 +7,7 @@ plugins {
 dependencies {
     implementation(project(":common:common-lambda"))
     implementation(project(":sampleregistration:sampleregistration-core"))
-    implementation("io.quarkus:quarkus-flyway")
+    implementation(project(":sampleregistration:sampleregistration-flyway"))
 }
 
 group = "com.epam.indigoeln"
