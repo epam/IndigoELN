@@ -51,12 +51,18 @@ let ownHandler: unknown;
  * so a stub sitting in there breaks a real <Editor> as it mounts.
  */
 function structService(): Promise<StructService> {
-  servicePromise ??= import('ketcher-standalone').then((module) => {
-    const service = new module.StandaloneStructServiceProvider().createStructService({});
-    (service as unknown as { getStandardServerOptions: () => object }).getStandardServerOptions = () => ({});
-    ownHandler = (service as unknown as WorkerHolder).worker.onmessage;
-    return service;
-  });
+  servicePromise ??= import('ketcher-standalone')
+    .then((module) => {
+      const service = new module.StandaloneStructServiceProvider().createStructService({});
+      (service as unknown as { getStandardServerOptions: () => object }).getStandardServerOptions = () => ({});
+      ownHandler = (service as unknown as WorkerHolder).worker.onmessage;
+      return service;
+    })
+    .catch((error: unknown) => {
+      // A kept rejection would fail every later render until the page is reloaded.
+      servicePromise = undefined;
+      throw error;
+    });
   return servicePromise;
 }
 
@@ -92,7 +98,8 @@ async function generateSvg(structure: string): Promise<string> {
         outputFormat: 'svg',
         'render-coloring': true,
         'render-label-mode': 'terminal-hetero',
-        'render-implicit-hydrogens-visible': false,
+        'render-implicit-hydrogens-visible': true,
+        'render-stereo-style': 'ext',
       }),
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
@@ -119,15 +126,16 @@ async function generateSvg(structure: string): Promise<string> {
  * The throwaway render matters: fetching the module is most of the cost, but Indigo
  * does not compile until something is actually rendered.
  *
- * Fire and forget. Failures are swallowed on purpose — this is an optimisation, and
- * the real call reports the problem if there turns out to be one. Note that it is
- * called from a route loader, so turning on `defaultPreload` in `main.tsx` would start
- * pulling ~21 MB on link hover.
+ * Called once, when the authenticated shell mounts (`routes/_auth.tsx`): reaction schemes
+ * are on most pages. Nothing else needs to call it — a cold `renderStructure` simply waits
+ * for the same initialisation.
  *
- * It shares `renderStructure`'s queue rather than racing it. Revisiting an experiment is
- * exactly when they collide: the loader runs this again while the cached query lets
- * `SchemeEditor` mount in the same tick, and before the queue existed the throwaway render
- * would swallow the real one's response and hang it forever.
+ * Fire and forget. Failures are swallowed on purpose — this is an optimisation, and
+ * the real call reports the problem if there turns out to be one.
+ *
+ * It shares `renderStructure`'s queue rather than racing it: a thumbnail rendering while
+ * the throwaway render is in flight would otherwise have its response swallowed and hang
+ * forever.
  */
 export function prewarmKetcher(): void {
   void enqueue(() => generateSvg('C')).catch(() => {});

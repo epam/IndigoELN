@@ -30,11 +30,8 @@ include("common:common-test")
 include("common:eln-quarkus-extension")
 include("common:eln-quarkus-extension-deployment")
 
-include("database:flyway")
-
-include("database:flyway")
-
 include("eln:eln-api")
+include("eln:eln-flyway")
 include("eln:eln-core")
 include("eln:eln-service")
 include("eln:eln-lambda")
@@ -48,12 +45,14 @@ include("reports:reports-service")
 include("reports:reports-aws")
 
 include("signature:signature-api")
+include("signature:signature-flyway")
 include("signature:signature-core")
 include("signature:signature-service")
 include("signature:signature-lambda")
 include("signature:signature-aws")
 
 include("sampleregistration:sampleregistration-api")
+include("sampleregistration:sampleregistration-flyway")
 include("sampleregistration:sampleregistration-core")
 include("sampleregistration:sampleregistration-service")
 include("sampleregistration:sampleregistration-lambda")

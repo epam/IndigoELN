@@ -8,6 +8,7 @@ plugins {
 dependencies {
     implementation(project(":common:common-aws-service"))
     implementation(project(":sampleregistration:sampleregistration-core"))
+    implementation(project(":sampleregistration:sampleregistration-flyway"))
 }
 
 group = "com.epam.indigoeln"

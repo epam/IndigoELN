@@ -155,4 +155,18 @@ describe('renderStructure', () => {
     fake.worker.silent = false;
     await expect(renderStructure('after')).resolves.toBe('data:image/svg+xml;base64,svg(after)');
   });
+
+  /** The prewarm swallows its failure, so a kept rejection would break every later render unseen. */
+  it('loads Ketcher again after a failed load', async () => {
+    const { prewarmKetcher, renderStructure } = await loadKetcher();
+
+    vi.doMock('ketcher-standalone', () => {
+      throw new Error('offline');
+    });
+    prewarmKetcher();
+    await expect(renderStructure('offline')).rejects.toThrow();
+
+    vi.doMock('ketcher-standalone', () => fake.module);
+    await expect(renderStructure('online')).resolves.toBe('data:image/svg+xml;base64,svg(online)');
+  });
 });

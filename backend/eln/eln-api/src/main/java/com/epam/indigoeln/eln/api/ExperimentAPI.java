@@ -12,10 +12,10 @@ import com.epam.indigoeln.eln.model.ExperimentEditRequest;
 import com.epam.indigoeln.eln.model.ExperimentRef;
 import com.epam.indigoeln.eln.model.ExperimentRequest;
 import com.epam.indigoeln.eln.model.ExperimentStatus;
+import com.epam.indigoeln.eln.model.MarkedExperimentDTO;
 import com.epam.indigoeln.eln.model.MutationResponse;
 import com.epam.indigoeln.eln.model.RevisionSummaryDTO;
 import com.epam.indigoeln.eln.model.SignatureTemplateRef;
-import com.epam.indigoeln.eln.quarkus.cachecontrol.Cached;
 import com.epam.indigoeln.reaction.model.ExperimentSnapshot;
 import com.epam.indigoeln.reaction.model.InputAnchor;
 import com.epam.indigoeln.reaction.model.ReactionAnchor;
@@ -37,7 +37,6 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -65,7 +64,7 @@ public interface ExperimentAPI extends BaseAPI {
 
     @GET
     @Path("/experiments/marked")
-    List<ExperimentDTO> getMarkedExperiments();
+    List<MarkedExperimentDTO> getMarkedExperiments();
 
     @PATCH
     @Path("/experiments/{experimentId}")
@@ -85,12 +84,6 @@ public interface ExperimentAPI extends BaseAPI {
     @Path("/experiments/{experimentId}/attachments/{attachmentId}")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     void deleteExperimentAttachment(@PathParam("experimentId") UUID experimentId, @PathParam("attachmentId") UUID attachmentId);
-
-    @GET
-    @Path("/experiments/{experimentId}/picture")
-    @Produces("image/svg+xml")
-    @Cached(interval = 30, unit = ChronoUnit.DAYS)
-    byte[] getExperimentPicture(@PathParam("experimentId") UUID experimentId, @Nullable @QueryParam("revision") Integer revision);
 
     @POST
     @Path("/experiments/{experimentId}/mark")
@@ -112,12 +105,6 @@ public interface ExperimentAPI extends BaseAPI {
     @POST
     @Path("/experiments/{experimentId}/mutate4")
     MutationResponse mutateExperimentModel4(@PathParam("experimentId") UUID experimentId, @QueryParam("revision") Integer revision, @NotNull @Valid Mutation mutation);
-
-    @GET
-    @Path("/experiments/{experimentId}/datamodel/reactions/{reactionAnchor}/picture")
-    @Produces("image/svg+xml")
-    @Cached(interval = 30, unit = ChronoUnit.DAYS)
-    byte[] getReactionPicture(@PathParam("experimentId") UUID experimentId, @PathParam("reactionAnchor") ReactionAnchor reactionAnchor, @Nullable @QueryParam("revision") Integer revision);
 
     @POST
     @Path("/experiments/{experimentId}/datamodel/reactions/{reactionAnchor}/analyzeRXN")

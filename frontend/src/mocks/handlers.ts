@@ -24,7 +24,6 @@ import {
   PROJECTS,
   REACTION_INPUTS,
   REACTION_RXNFILE,
-  REACTION_SCHEME_SVG,
   REVISION_DIFF_HTML,
   REVISIONS,
   SAMPLE_RESULTS,
@@ -517,10 +516,6 @@ export const handlers = [
     HttpResponse.json(suggestedUsers(new URL(request.url).searchParams.get('search') ?? '')),
   ),
   http.post(`${ELN}/search`, ({ request }) => HttpResponse.json(searchPage(request, SEARCH_RESULTS))),
-  // image/svg+xml, which fetchApiImage reads as text (`responseType: 'text'`).
-  http.get(`${ELN}/experiments/:id/picture`, () =>
-    HttpResponse.text(REACTION_SCHEME_SVG, { headers: { 'Content-Type': 'image/svg+xml' } }),
-  ),
   // `CompoundAPI` — the two catalog sheets. Mark and unmark answer with the sample, flag flipped.
   http.post(`${ELN}/samples/search`, async ({ request }) => HttpResponse.json(await sampleSearchResponse(request))),
   http.post(`${ELN}/samples/mark`, async ({ request }) =>

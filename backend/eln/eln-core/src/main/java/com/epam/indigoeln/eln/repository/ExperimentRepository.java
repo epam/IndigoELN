@@ -17,6 +17,7 @@ import com.epam.indigoeln.eln.model.ApplicationPermission;
 import com.epam.indigoeln.eln.model.ExperimentDTO;
 import com.epam.indigoeln.eln.model.ExperimentRef;
 import com.epam.indigoeln.eln.model.ExperimentStatus;
+import com.epam.indigoeln.eln.model.MarkedExperimentDTO;
 import com.epam.indigoeln.eln.service.ACLService;
 import com.epam.indigoeln.eln.service.UserService;
 import com.epam.indigoeln.eln.util.ELNCriteriaConditions;
@@ -122,11 +123,11 @@ public class ExperimentRepository extends BaseRepository<ExperimentEntity> {
                 .getSingleResult();
     }
 
-    public List<ExperimentDTO> findMarked(boolean showAll) {
+    public List<MarkedExperimentDTO> findMarked(boolean showAll) {
         TypedQuery<ExperimentEntity> query = !showAll
                 ? em.createQuery("from Experiment e where e.markedOrNull and currentAccessOrNull is not null order by name", ExperimentEntity.class)
                 : em.createQuery("from Experiment e where e.markedOrNull order by name", ExperimentEntity.class);
-        return map(query.getResultList(), experimentMapper::entityToDTO);
+        return map(query.getResultList(), experimentMapper::entityToMarkedDTO);
     }
 
     public List<ExperimentEntity> findByProjectWithACLEntities(ProjectEntity project) {

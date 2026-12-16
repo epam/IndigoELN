@@ -10,9 +10,8 @@ import { cn } from '@/lib/utils';
 
 /**
  * A compound's structure, rendered in the browser by Ketcher — from the structure itself (a
- * PubChem hit's InChI) or from an API path serving its molfile. `ApiImage`'s counterpart, with
- * the same frame and the same lazy start: nothing is fetched or rendered until the frame is
- * scrolled near.
+ * PubChem hit's InChI, an experiment's rxnfile) or from an API path serving its molfile. Lazy:
+ * nothing is fetched or rendered until the frame is scrolled near.
  *
  * A failed render marks its own frame and toasts, since no cache sees a render and nothing else
  * reports it. A failed molfile fetch marks the frame too.
@@ -21,8 +20,8 @@ import { cn } from '@/lib/utils';
 const RENDER_FAILED = 'structure-render-failed';
 
 type StructureSource =
-  /** Anything Ketcher reads: a molfile, SMILES or InChI. */
-  | { structure: string; path?: undefined }
+  /** Anything Ketcher reads: a molfile, rxnfile, SMILES or InChI. Null draws an empty frame. */
+  | { structure: string | null; path?: undefined }
   /** Path for `apiFetch` answering with a molfile as text. Must fully identify it: it is cached forever. */
   | { path: string; structure?: undefined };
 
@@ -33,7 +32,7 @@ export function StructureImage({
   className,
 }: StructureSource & {
   alt: string;
-  /** Must size the frame, as for `ApiImage`. */
+  /** Must size the frame: the observer needs a box, and a sized box stops the layout jumping. */
   className?: string;
 }) {
   const [ref, seen] = useInViewport();
@@ -83,7 +82,7 @@ export function StructureImage({
           <span className="text-[12px]/4">Could not render</span>
         </div>
       ) : (
-        seen && <Skeleton className="size-full rounded-none" />
+        seen && given !== null && <Skeleton className="size-full rounded-none" />
       )}
     </div>
   );

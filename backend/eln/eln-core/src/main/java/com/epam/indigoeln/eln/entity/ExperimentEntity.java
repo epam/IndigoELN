@@ -38,6 +38,7 @@ import java.util.*;
                 @NamedAttributeNode("createdBy"),
                 @NamedAttributeNode("modifiedBy"),
                 @NamedAttributeNode("markedOrNull"),
+                @NamedAttributeNode("searchRxnfiles"),
         }
 )
 @NamedEntityGraph(
@@ -151,9 +152,6 @@ public class ExperimentEntity extends BaseEntity implements WithAttachments<Expe
     @JdbcTypeCode(SqlTypes.JSON)
     @Type(ExperimentModelType.class)
     private ExperimentModel model;
-
-    @Basic(fetch = FetchType.LAZY)
-    private byte @Nullable [] picture;
 
     @NotNull
     private Boolean deleted;

@@ -8,6 +8,7 @@ plugins {
 dependencies {
     implementation(project(":common:common-service"))
     implementation(project(":eln:eln-core"))
+    implementation(project(":eln:eln-flyway"))
 }
 
 group = "com.epam.indigoeln"

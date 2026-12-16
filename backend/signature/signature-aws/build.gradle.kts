@@ -8,6 +8,7 @@ plugins {
 dependencies {
     implementation(project(":common:common-aws-service"))
     implementation(project(":signature:signature-core"))
+    implementation(project(":signature:signature-flyway"))
 }
 
 group = "com.epam.indigoeln"
