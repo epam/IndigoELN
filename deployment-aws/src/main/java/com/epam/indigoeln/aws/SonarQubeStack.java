@@ -4,7 +4,12 @@ import software.amazon.awscdk.*;
 import software.amazon.awscdk.services.certificatemanager.Certificate;
 import software.amazon.awscdk.services.certificatemanager.CertificateValidation;
 import software.amazon.awscdk.services.cloudfront.*;
-import software.amazon.awscdk.services.cloudfront.origins.HttpOrigin;
+import software.amazon.awscdk.services.cloudfront.origins.VpcOrigin;
+import software.amazon.awscdk.customresources.AwsCustomResource;
+import software.amazon.awscdk.customresources.AwsCustomResourcePolicy;
+import software.amazon.awscdk.customresources.AwsSdkCall;
+import software.amazon.awscdk.customresources.PhysicalResourceId;
+import software.amazon.awscdk.customresources.SdkCallsPolicyOptions;
 import software.amazon.awscdk.services.ec2.*;
 import software.amazon.awscdk.services.ec2.Volume;
 import software.amazon.awscdk.services.ecs.*;
@@ -51,13 +56,7 @@ public class SonarQubeStack extends Stack {
                 .vpc(vpc)
                 .allowAllOutbound(true)
                 .build();
-        // Restrict port 9000 to CloudFront's own IP ranges (AWS-managed prefix list) instead of 0.0.0.0/0 -
-        // direct http://<instance-public-dns>:9000 access from elsewhere on the internet is rejected at the
-        // security-group layer, forcing all traffic through CloudFront/HTTPS/WAF.
-        IPrefixList cloudFrontPrefixList = PrefixList.fromLookup(this, "cloudfront-prefix-list", PrefixListLookupOptions.builder()
-                .prefixListName("com.amazonaws.global.cloudfront.origin-facing")
-                .build());
-        ec2SecurityGroup.addIngressRule(Peer.prefixList(cloudFrontPrefixList.getPrefixListId()), Port.tcp(9000), "sonarqube-http-from-cloudfront");
+        // No ingress on 9000 here: the only way in is CloudFront's VPC origin, whose rule is added below.
 
         IManagedPolicy ecsInstancePolicy = ManagedPolicy.fromAwsManagedPolicyName("service-role/AmazonEC2ContainerServiceforEC2Role");
         Role ec2Role = Role.Builder.create(this, "ec2-role")
@@ -99,7 +98,12 @@ public class SonarQubeStack extends Stack {
         Instance instance = Instance.Builder.create(this, "ec2-instance")
                 .vpc(vpc)
                 .instanceType(InstanceType.of(InstanceClass.T3A, InstanceSize.LARGE))
-                .machineImage(EcsOptimizedImage.amazonLinux2023(AmiHardwareType.STANDARD))
+                // cachedInContext: resolve the AMI once into cdk.context.json, as InfraStack does. Otherwise
+                // it is an SSM parameter resolved at deploy time, and any deploy after AWS publishes a new
+                // AMI replaces the instance - which fails on the EBS attachment ("already attached").
+                .machineImage(EcsOptimizedImage.amazonLinux2023(AmiHardwareType.STANDARD, EcsOptimizedImageOptions.builder()
+                        .cachedInContext(true)
+                        .build()))
                 .vpcSubnets(SubnetSelection.builder()
                         .subnetType(SubnetType.PUBLIC)
                         // must match the EBS volume's AZ - a standalone EBS can only attach to instances in the same AZ
@@ -128,7 +132,7 @@ public class SonarQubeStack extends Stack {
         TaskDefinition task = TaskDefinition.Builder.create(this, "ecs-task-sonarqube")
                 .compatibility(Compatibility.EC2)
                 // HOST networking: sonarqube <-> postgres talk over 127.0.0.1 (shared netns), and sonarqube's
-                // port 9000 is directly the EC2 instance's port 9000, which CloudFront's origin needs
+                // port 9000 is directly the EC2 instance's port 9000, which CloudFront's VPC origin targets
                 .networkMode(NetworkMode.HOST)
                 .cpu("2048")
                 .memoryMiB("7168")
@@ -205,12 +209,49 @@ public class SonarQubeStack extends Stack {
                 .validation(CertificateValidation.fromDns(hostedZone))
                 .build();
 
+        // Reached through a VPC origin, as in CloudFrontStack: CloudFront connects from its own network
+        // interfaces inside the VPC to the instance's private address, so the plain-HTTP hop never leaves
+        // the VPC and port 9000 is open to nothing else. CloudFront rejects self-signed origin certificates,
+        // so encrypting that hop would mean an ALB or a public cert on the instance.
+        software.amazon.awscdk.services.cloudfront.VpcOrigin vpcOrigin =
+                software.amazon.awscdk.services.cloudfront.VpcOrigin.Builder.create(this, "sonarqube-vpc-origin")
+                        .vpcOriginName("indigoeln-sonarqube")
+                        .endpoint(VpcOriginEndpoint.ec2Instance(instance))
+                        .protocolPolicy(OriginProtocolPolicy.HTTP_ONLY)
+                        .httpPort(9000)
+                        .build();
+
+        // CloudFront creates its interfaces' security group itself, once per VPC, with the first VPC
+        // origin there - so it can only be looked up, and only after the origin.
+        AwsCustomResource vpcOriginsSecurityGroup = AwsCustomResource.Builder.create(this, "vpc-origins-security-group")
+                .onUpdate(AwsSdkCall.builder()
+                        .service("ec2")
+                        .action("describeSecurityGroups")
+                        .parameters(mapOf("Filters", List.of(
+                                mapOf(entry("Name", "vpc-id"), entry("Values", List.of(vpc.getVpcId()))),
+                                mapOf(entry("Name", "group-name"), entry("Values", List.of("CloudFront-VPCOrigins-Service-SG")))
+                        )))
+                        .physicalResourceId(PhysicalResourceId.of("CloudFront-VPCOrigins-Service-SG"))
+                        .build())
+                .policy(AwsCustomResourcePolicy.fromSdkCalls(SdkCallsPolicyOptions.builder()
+                        .resources(AwsCustomResourcePolicy.ANY_RESOURCE)
+                        .build()))
+                .build();
+        vpcOriginsSecurityGroup.getNode().addDependency(vpcOrigin);
+        // A resource of its own rather than addIngressRule, which would write the rule into the security
+        // group itself - and the group cannot wait for a lookup that waits for the instance carrying it.
+        CfnSecurityGroupIngress.Builder.create(this, "sonarqube-http-from-cloudfront-vpc-origin")
+                .groupId(ec2SecurityGroup.getSecurityGroupId())
+                .sourceSecurityGroupId(vpcOriginsSecurityGroup.getResponseField("SecurityGroups.0.GroupId"))
+                .ipProtocol("tcp")
+                .fromPort(9000)
+                .toPort(9000)
+                .description("sonarqube-http-from-cloudfront-vpc-origin")
+                .build();
+
         Distribution distribution = Distribution.Builder.create(this, "sonarqube-cloudfront")
                 .defaultBehavior(BehaviorOptions.builder()
-                        .origin(HttpOrigin.Builder.create(instance.getInstancePublicDnsName())
-                                .protocolPolicy(OriginProtocolPolicy.HTTP_ONLY)
-                                .httpPort(9000)
-                                .build())
+                        .origin(VpcOrigin.withVpcOrigin(vpcOrigin))
                         .allowedMethods(AllowedMethods.ALLOW_ALL)
                         .cachePolicy(CachePolicy.CACHING_DISABLED)
                         .originRequestPolicy(OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER)
@@ -232,6 +273,11 @@ public class SonarQubeStack extends Stack {
                 // SonarQube scanner report uploads can exceed the default inspected-body size; count instead of block
                 CfnWebACL.RuleActionOverrideProperty.builder()
                         .name("SizeRestrictions_BODY")
+                        .actionToUse(CfnWebACL.RuleActionProperty.builder().count(CfnWebACL.CountActionProperty.builder().build()).build())
+                        .build(),
+                // The UI's /api/measures/component lists ~140 metricKeys (~3.5 KB query) - past the rule's 2 KB limit
+                CfnWebACL.RuleActionOverrideProperty.builder()
+                        .name("SizeRestrictions_QUERYSTRING")
                         .actionToUse(CfnWebACL.RuleActionProperty.builder().count(CfnWebACL.CountActionProperty.builder().build()).build())
                         .build()
         ), notReportUpload);
