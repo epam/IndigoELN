@@ -20,7 +20,7 @@ dependencies {
     testImplementation(project(":eln:eln-flyway"))
 
     // for calculation reports
-    testImplementation("io.github.java-diff-utils:java-diff-utils:4.17")
+    testImplementation("io.github.java-diff-utils:java-diff-utils:4.18")
 }
 
 group = "com.epam.indigoeln"
@@ -53,9 +53,4 @@ tasks.named("processResources") { dependsOn(copyNativeLibs) }
 
 tasks.withType<Test> {
     environment("NATIVE_LIB_PATH", "${projectDir}/build/nativelibs")
-}
-
-tasks.withType<io.quarkus.gradle.tasks.QuarkusDev> {
-    dependsOn(copyNativeLibs)
-    environmentVariables.set(mapOf("NATIVE_LIB_PATH" to "${projectDir}/build/nativelibs"))
 }

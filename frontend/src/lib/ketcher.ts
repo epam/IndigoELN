@@ -5,8 +5,8 @@ import type { StructService } from 'ketcher-core';
  * Storybook aliases this module to a stub (.storybook/main.ts) so no story drags
  * the 21 MB WASM bundle into the browser test run.
  *
- * Most of what follows works around two defects in `ketcher-standalone@3.17.2`'s
- * `IndigoService`, both rooted in `var indigoWorker = new WorkerFactory()` — one worker,
+ * Most of what follows works around two defects in `ketcher-standalone@3.21.0`'s
+ * `IndigoService`, both rooted in `_indigoWorker ??= new WorkerFactory()` — one worker,
  * shared by every service ever constructed:
  *
  * 1. **A response resolves at most one pending call, but consumes them all.**
@@ -42,7 +42,7 @@ let ownHandler: unknown;
  * The standalone (WASM) struct service, built once and lazily: ketcher-standalone and
  * the Indigo bundle inside it are ~21 MB, so it must never land in the initial chunk.
  *
- * Ketcher 3.17 offers no headless rendering path — every struct-service call resolves
+ * Ketcher 3.21 offers no headless rendering path — every struct-service call resolves
  * its Indigo defaults through `getStandardServerOptions`, which looks the *calling
  * editor* up in the global `ketcherProvider` and reads render settings off it. This
  * service instance is ours alone and drives no editor, so we short-circuit that lookup
@@ -100,6 +100,8 @@ async function generateSvg(structure: string): Promise<string> {
         'render-label-mode': 'terminal-hetero',
         'render-implicit-hydrogens-visible': true,
         'render-stereo-style': 'ext',
+        // Off: Ketcher's own 30 s timer throws uncaught instead of rejecting. Ours below rejects.
+        'request-timeout': 0,
       }),
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
