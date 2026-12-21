@@ -8,7 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * this behaviour, this fake is what needs re-checking against `dist/main.js`.
  */
 const fake = vi.hoisted(() => {
+  /** Two of the worker's `Command` values; a reply carries the one it answers. */
+  const CONVERT = 1;
+  const GENERATE_IMAGE = 10;
+
   interface Response {
+    type: number;
     inputData: string;
     hasError?: boolean;
     payload?: string;
@@ -19,24 +24,27 @@ const fake = vi.hoisted(() => {
     onmessage: null as ((event: { data: Response }) => void) | null,
     /** Set to stop the worker answering at all, standing in for a CSP-blocked one. */
     silent: false,
-    postMessage(message: { data: { struct: string } }) {
+    postMessage(message: { type: number; data: { struct: string } }) {
       if (worker.silent) return;
+      const { type } = message;
       const { struct } = message.data;
-      setTimeout(() => worker.onmessage?.({ data: { inputData: struct, payload: `svg(${struct})` } }), 0);
+      const payload = type === CONVERT ? `ket(${struct})` : `svg(${struct})`;
+      setTimeout(() => worker.onmessage?.({ data: { type, inputData: struct, payload } }), 0);
     },
   };
 
   class FakeIndigoService {
     worker = worker;
-    private listeners: ((message: Response) => void)[] = [];
+    private listeners: { type: number; listener: (message: Response) => void }[] = [];
 
     constructor() {
       // Quirk 2: a plain assignment, so the newest service silences every earlier one.
       worker.onmessage = (event) => {
-        // Quirk 1: `EE.once` drops *every* listener on the first response, matching or not.
-        const fired = this.listeners;
-        this.listeners = [];
-        for (const listener of fired) listener(event.data);
+        // Quirk 1: `EE.once` drops *every* listener for that command on the first response,
+        // matching or not.
+        const fired = this.listeners.filter(({ type }) => type === event.data.type);
+        this.listeners = this.listeners.filter(({ type }) => type !== event.data.type);
+        for (const { listener } of fired) listener(event.data);
       };
     }
 
@@ -45,15 +53,25 @@ const fake = vi.hoisted(() => {
     }
 
     generateImageAsBase64(inputData: string) {
+      return this.call(GENERATE_IMAGE, inputData);
+    }
+
+    /** What the editor sends to load or save a reaction. */
+    convert(inputData: string) {
+      return this.call(CONVERT, inputData);
+    }
+
+    private call(type: number, inputData: string) {
       return new Promise<string>((resolve, reject) => {
-        this.listeners.push((message) => {
+        const listener = (message: Response) => {
           // Quirk 1 again: a response for someone else is silently ignored, and by then this
           // listener has already been removed — so that call can never settle.
           if (message.inputData !== inputData) return;
           if (message.hasError) reject(new Error('render failed'));
           else resolve(message.payload!);
-        });
-        worker.postMessage({ data: { struct: inputData } });
+        };
+        this.listeners.push({ type, listener });
+        worker.postMessage({ type, data: { struct: inputData } });
       });
     }
   }
@@ -126,6 +144,38 @@ describe('renderStructure', () => {
     await expect(renderStructure('second')).resolves.toBe('data:image/svg+xml;base64,svg(second)');
     // Handed back, so an editor that is still mounted keeps working.
     await expect(editorService.generateImageAsBase64('editor')).resolves.toBe('svg(editor)');
+  });
+
+  /**
+   * Saving a reaction waits on the worker too. The same structure on both sides, because that
+   * is the likely collision: the scheme on the page is the one the sketcher was opened with.
+   */
+  it('passes the editor its reply when one arrives during a render', async () => {
+    const { renderStructure } = await loadKetcher();
+    await renderStructure('first');
+    const editorService = fake.newService();
+
+    const converted = editorService.convert('RXN');
+    const rendered = renderStructure('RXN');
+
+    await expect(converted).resolves.toBe('ket(RXN)');
+    await expect(rendered).resolves.toBe('data:image/svg+xml;base64,svg(RXN)');
+  });
+
+  it('leaves the channel with an editor that mounted during a render', async () => {
+    vi.useFakeTimers();
+    const { renderStructure } = await loadKetcher();
+
+    fake.worker.silent = true;
+    const timedOut = expect(renderStructure('preview')).rejects.toThrow('timed out');
+    await vi.advanceTimersByTimeAsync(1_000);
+    const editorService = fake.newService();
+    await vi.advanceTimersByTimeAsync(30_000);
+    await timedOut;
+
+    vi.useRealTimers();
+    fake.worker.silent = false;
+    await expect(editorService.convert('RXN')).resolves.toBe('ket(RXN)');
   });
 
   /** A response that never comes must reject, not hold the frame's skeleton up forever. */

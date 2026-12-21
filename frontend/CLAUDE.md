@@ -609,12 +609,14 @@ whoever pays it, but it also means:
 - **The newest service steals the channel.** `IndigoService`'s constructor does
   `this.worker.onmessage = …`, an assignment rather than `addEventListener`, and unmounting
   the editor restores nothing — so opening the sketcher once would leave this module deaf
-  for the rest of the page. Each call reinstalls our handler and hands the channel back.
+  for the rest of the page. Each call takes the channel for its own reply, passes every other
+  reply on to the editor (a reaction load or save waits on one, and would hang without it), and
+  hands the channel back — unless an editor mounted meanwhile and took it.
 
 A 30 s timeout backs both up, so a reply that is never coming rejects (and drops the
 service, whose abandoned listener would otherwise eat the next response) instead of leaving
 `SchemeEditor` on its skeleton. `ketcher.test.ts` pins all of it against a fake that
-reproduces both quirks; five of its six cases hang against the pre-fix module.
+reproduces both quirks.
 
 **Rendered previews are not cached, deliberately.** Everything after the first render is on
 the 4–8 ms path regardless of which service asks. Since the sketcher must have been

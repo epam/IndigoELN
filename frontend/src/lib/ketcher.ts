@@ -21,8 +21,8 @@ import type { StructService } from 'ketcher-core';
  *    `IndigoService` built is the only one whose emitter still hears anything. Mounting
  *    the sketcher builds one (`ketcher-editor.tsx` has its own provider) and unmounting it
  *    restores nothing, which would leave this module permanently deaf after the first time
- *    a user opens the editor. So each call reinstalls our own handler and hands the channel
- *    back afterwards.
+ *    a user opens the editor. So each call takes the channel for its own reply, passes the
+ *    editor's replies on to it, and hands the channel back afterwards.
  *
  * Both are invisible in Storybook, where this module is stubbed. Recheck on every Ketcher
  * upgrade — a fixed upstream makes all of this dead weight.
@@ -30,13 +30,18 @@ import type { StructService } from 'ketcher-core';
 
 /** Enough of `IndigoService` to reach the worker it shares; not in the public typings. */
 interface WorkerHolder {
-  worker: { onmessage: unknown };
+  worker: { onmessage: ReplyHandler | null };
 }
+
+type ReplyHandler = (event: { data: { type: number; inputData?: string } }) => void;
+
+/** `Command.GenerateImageAsBase64`, which ketcher-standalone does not export. */
+const GENERATE_IMAGE_COMMAND = 10;
 
 let servicePromise: Promise<StructService> | undefined;
 
 /** The handler our own service installed, captured before anything else can overwrite it. */
-let ownHandler: unknown;
+let ownHandler: ReplyHandler | null | undefined;
 
 /**
  * The standalone (WASM) struct service, built once and lazily: ketcher-standalone and
@@ -86,10 +91,17 @@ async function generateSvg(structure: string): Promise<string> {
   const service = await structService();
   const worker = (service as unknown as WorkerHolder).worker;
 
-  // Borrowed, not taken: an editor mounted right now is mid-conversation on this same
-  // channel, and gets it back below. Ours is usually already installed, making both a no-op.
+  // Borrowed, not taken: an editor mounted right now may be mid-conversation on this same
+  // channel. It still gets its own replies, since one that went missing would hang its load or
+  // save for good, and it gets the channel back below.
+  const own = ownHandler;
   const borrowedFrom = worker.onmessage;
-  worker.onmessage = ownHandler;
+  const routeReply: ReplyHandler = (event) => {
+    const { type, inputData } = event.data;
+    if (type === GENERATE_IMAGE_COMMAND && inputData === structure) own?.(event);
+    else if (borrowedFrom !== own) borrowedFrom?.(event);
+  };
+  worker.onmessage = routeReply;
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -118,7 +130,8 @@ async function generateSvg(structure: string): Promise<string> {
     return `data:image/svg+xml;base64,${base64}`;
   } finally {
     clearTimeout(timer);
-    worker.onmessage = borrowedFrom;
+    // Unless an editor mounted meanwhile and took it: restoring would leave that one deaf.
+    if (worker.onmessage === routeReply) worker.onmessage = borrowedFrom;
   }
 }
 
