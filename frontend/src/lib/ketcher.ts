@@ -1,138 +1,120 @@
-import type { StructService } from 'ketcher-core';
-
 /**
  * The one place the app talks to Ketcher outside the editor component itself.
  * Storybook aliases this module to a stub (.storybook/main.ts) so no story drags
  * the 21 MB WASM bundle into the browser test run.
  *
- * Most of what follows works around two defects in `ketcher-standalone@3.21.0`'s
- * `IndigoService`, both rooted in `_indigoWorker ??= new WorkerFactory()` — one worker,
- * shared by every service ever constructed:
+ * Previews do not go through Ketcher's `IndigoService` at all. They post their render request
+ * straight to its Indigo worker and read the reply through `addEventListener`. That sidesteps two
+ * defects in `ketcher-standalone@3.21.0`'s `IndigoService`, both rooted in
+ * `_indigoWorker ??= new WorkerFactory()` — one worker, shared by every service ever constructed:
  *
  * 1. **A response resolves at most one pending call, but consumes them all.**
  *    `generateImageAsBase64` does `EE.once(GenerateImageAsBase64, action)` and `action`
- *    resolves only `if (msg.inputData === inputData)`. `once` removes *every* listener on
- *    the first response, so of two overlapping renders one resolves and the other is
- *    dropped with its listener already gone — its promise then never settles at all.
- *    `renderStructure` is therefore serialised: only one call is ever outstanding.
- *
+ *    resolves only `if (msg.inputData === inputData)`, so of two overlapping renders one is
+ *    dropped and its promise never settles.
  * 2. **The newest service steals the channel.** The constructor does
- *    `this.worker.onmessage = …` — an assignment, not `addEventListener` — so the last
- *    `IndigoService` built is the only one whose emitter still hears anything. Mounting
- *    the sketcher builds one (`ketcher-editor.tsx` has its own provider) and unmounting it
- *    restores nothing, which would leave this module permanently deaf after the first time
- *    a user opens the editor. So each call takes the channel for its own reply, passes the
- *    editor's replies on to it, and hands the channel back afterwards.
+ *    `this.worker.onmessage = …` — an assignment, not `addEventListener` — so only the last
+ *    service built hears anything. Mounting the sketcher builds one (`ketcher-editor.tsx`), and
+ *    unmounting it restores nothing.
  *
- * Both are invisible in Storybook, where this module is stubbed. Recheck on every Ketcher
- * upgrade — a fixed upstream makes all of this dead weight.
+ * A listener added with `addEventListener` hears every reply whoever holds `onmessage`, and it
+ * never takes `onmessage` from the sketcher. What this still relies on:
+ *
+ * - **Ordering.** The worker is only reachable through a service's `worker` field, so one
+ *   service is built here, once, and its constructor takes `onmessage`. That is harmless because
+ *   it happens first: the `/_auth` layout prewarms on mount, long before anyone can open the
+ *   sketcher, which waits on the same chunk. Built after a sketcher, it would cut that sketcher off.
+ * - **Ketcher's internals:** the `worker` field, the message shape, and the command number below.
+ *   Recheck all three on every Ketcher upgrade.
+ *
+ * One known side effect: a preview's reply also reaches the sketcher's `onmessage`. If the user
+ * is exporting an image from the sketcher at that very moment, defect 1 can swallow that export.
+ * It is the only sketcher operation that could be affected.
  */
 
 /** Enough of `IndigoService` to reach the worker it shares; not in the public typings. */
 interface WorkerHolder {
-  worker: { onmessage: ReplyHandler | null };
+  worker: Worker;
 }
 
-type ReplyHandler = (event: { data: { type: number; inputData?: string } }) => void;
+/** What the worker posts back (`handle` in ketcher-standalone's `indigoWorker` bundle). */
+interface Reply {
+  type: number;
+  inputData?: string;
+  payload?: string;
+  hasError?: boolean;
+  error?: string;
+}
 
 /** `Command.GenerateImageAsBase64`, which ketcher-standalone does not export. */
 const GENERATE_IMAGE_COMMAND = 10;
 
-let servicePromise: Promise<StructService> | undefined;
-
-/** The handler our own service installed, captured before anything else can overwrite it. */
-let ownHandler: ReplyHandler | null | undefined;
+let workerPromise: Promise<Worker> | undefined;
 
 /**
- * The standalone (WASM) struct service, built once and lazily: ketcher-standalone and
- * the Indigo bundle inside it are ~21 MB, so it must never land in the initial chunk.
- *
- * Ketcher 3.21 offers no headless rendering path — every struct-service call resolves
- * its Indigo defaults through `getStandardServerOptions`, which looks the *calling
- * editor* up in the global `ketcherProvider` and reads render settings off it. This
- * service instance is ours alone and drives no editor, so we short-circuit that lookup
- * to Indigo's own defaults. Registering a fake instance in the provider instead would
- * be worse: `getKetcher(undefined)` hands out the most recently registered instance,
- * so a stub sitting in there breaks a real <Editor> as it mounts.
+ * Ketcher's Indigo worker, reached once and lazily: ketcher-standalone and the Indigo bundle
+ * inside it are ~21 MB, so it must never land in the initial chunk. The service built to reach
+ * it is dropped straight away; nothing here ever calls one.
  */
-function structService(): Promise<StructService> {
-  servicePromise ??= import('ketcher-standalone')
+function indigoWorker(): Promise<Worker> {
+  workerPromise ??= import('ketcher-standalone')
     .then((module) => {
       const service = new module.StandaloneStructServiceProvider().createStructService({});
-      (service as unknown as { getStandardServerOptions: () => object }).getStandardServerOptions = () => ({});
-      ownHandler = (service as unknown as WorkerHolder).worker.onmessage;
-      return service;
+      return (service as unknown as WorkerHolder).worker;
     })
     .catch((error: unknown) => {
       // A kept rejection would fail every later render until the page is reloaded.
-      servicePromise = undefined;
+      workerPromise = undefined;
       throw error;
     });
-  return servicePromise;
+  return workerPromise;
 }
 
 /**
  * Long enough that a cold WASM compile (~1.3 s) is never cut short, short enough that a
- * response which is never coming stops holding a spinner up. Reaching it means something
- * ate our reply — a worker blocked by CSP, or a service built while ours was mid-call.
+ * response which is never coming stops holding a spinner up — a worker blocked by CSP, say.
  */
 const RENDER_TIMEOUT_MS = 30_000;
 
-let queue: Promise<unknown> = Promise.resolve();
-
-/** Runs `task` once every earlier one has settled, successfully or not. */
-function enqueue<T>(task: () => Promise<T>): Promise<T> {
-  const result = queue.then(task, task);
-  queue = result.catch(() => undefined);
-  return result;
-}
-
 async function generateSvg(structure: string): Promise<string> {
-  const service = await structService();
-  const worker = (service as unknown as WorkerHolder).worker;
+  const worker = await indigoWorker();
 
-  // Borrowed, not taken: an editor mounted right now may be mid-conversation on this same
-  // channel. It still gets its own replies, since one that went missing would hang its load or
-  // save for good, and it gets the channel back below.
-  const own = ownHandler;
-  const borrowedFrom = worker.onmessage;
-  const routeReply: ReplyHandler = (event) => {
-    const { type, inputData } = event.data;
-    if (type === GENERATE_IMAGE_COMMAND && inputData === structure) own?.(event);
-    else if (borrowedFrom !== own) borrowedFrom?.(event);
-  };
-  worker.onmessage = routeReply;
+  return new Promise<string>((resolve, reject) => {
+    const settle = () => {
+      clearTimeout(timer);
+      worker.removeEventListener('message', onReply);
+    };
+    // Matched by structure, not by request: two calls for the same structure both take the
+    // first reply, which is the same picture.
+    const onReply = (event: MessageEvent<Reply>) => {
+      const { type, inputData, payload, hasError, error } = event.data;
+      if (type !== GENERATE_IMAGE_COMMAND || inputData !== structure) return;
+      settle();
+      // Indigo answers with bare base64, not a data URL.
+      if (hasError) reject(new Error(error ?? 'Rendering the structure failed'));
+      else resolve(`data:image/svg+xml;base64,${payload}`);
+    };
+    const timer = setTimeout(() => {
+      settle();
+      reject(new Error('Rendering the structure timed out'));
+    }, RENDER_TIMEOUT_MS);
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const base64 = await Promise.race([
-      service.generateImageAsBase64(structure, {
+    worker.addEventListener('message', onReply);
+    // The shape `IndigoService.generateImageAsBase64` posts.
+    worker.postMessage({
+      type: GENERATE_IMAGE_COMMAND,
+      data: {
+        struct: structure,
         outputFormat: 'svg',
-        'render-coloring': true,
-        'render-label-mode': 'terminal-hetero',
-        'render-implicit-hydrogens-visible': true,
-        'render-stereo-style': 'ext',
-        // Off: Ketcher's own 30 s timer throws uncaught instead of rejecting. Ours below rejects.
-        'request-timeout': 0,
-      }),
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => {
-          // The abandoned `once` listener is still on this service's emitter and would eat
-          // the next response, so the service is dropped and the next call builds a fresh
-          // one. The dynamic import is already cached, so that costs nothing.
-          servicePromise = undefined;
-          ownHandler = undefined;
-          reject(new Error('Rendering the structure timed out'));
-        }, RENDER_TIMEOUT_MS);
-      }),
-    ]);
-    // Indigo answers with bare base64, not a data URL.
-    return `data:image/svg+xml;base64,${base64}`;
-  } finally {
-    clearTimeout(timer);
-    // Unless an editor mounted meanwhile and took it: restoring would leave that one deaf.
-    if (worker.onmessage === routeReply) worker.onmessage = borrowedFrom;
-  }
+        options: {
+          'render-coloring': true,
+          'render-label-mode': 'terminal-hetero',
+          'render-implicit-hydrogens-visible': true,
+          'render-stereo-style': 'ext',
+        },
+      },
+    });
+  });
 }
 
 /**
@@ -147,13 +129,9 @@ async function generateSvg(structure: string): Promise<string> {
  *
  * Fire and forget. Failures are swallowed on purpose — this is an optimisation, and
  * the real call reports the problem if there turns out to be one.
- *
- * It shares `renderStructure`'s queue rather than racing it: a thumbnail rendering while
- * the throwaway render is in flight would otherwise have its response swallowed and hang
- * forever.
  */
 export function prewarmKetcher(): void {
-  void enqueue(() => generateSvg('C')).catch(() => {});
+  generateSvg('C').catch(() => {});
 }
 
 /**
@@ -168,5 +146,5 @@ export function prewarmKetcher(): void {
  * simply rendered again.
  */
 export function renderStructure(structure: string): Promise<string> {
-  return enqueue(() => generateSvg(structure));
+  return generateSvg(structure);
 }

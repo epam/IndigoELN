@@ -574,13 +574,13 @@ and reference the bare `global`; without it the editor throws on mount. No other
 configuration is needed: the reported SWC crash (epam/ketcher#5565) does not apply here because this app
 uses `@vitejs/plugin-react` (Babel), not `-swc`.
 
-**`renderStructure` overrides `getStandardServerOptions` on its own struct service.**
-Ketcher 3.21 has no headless rendering path: every struct-service call resolves its Indigo
-defaults by looking the *calling editor* up in the global `ketcherProvider` and reading
-render settings off it, so a service with no editor throws `there are no ketcherId`. The
-override short-circuits that to Indigo's defaults. Registering a fake instance in the
-provider instead is a trap — `getKetcher(undefined)` hands out the most recently
-registered instance, so a stub sitting in there breaks a real `<Editor>` as it mounts.
+**`renderStructure` never calls a struct service.** Ketcher 3.21 has no headless rendering
+path: every struct-service call resolves its Indigo defaults by looking the *calling editor* up
+in the global `ketcherProvider` and reading render settings off it, so a service with no editor
+throws `there are no ketcherId`. Registering a fake instance in the provider is a trap —
+`getKetcher(undefined)` hands out the most recently registered instance, so a stub sitting in
+there breaks a real `<Editor>` as it mounts. Previews therefore post their render request
+straight to Ketcher's Indigo worker, with their own render options; see below.
 
 The first `renderStructure` on a cold page costs **~1.3 s** — ~450 ms to transfer the
 21 MB chunk (7.2 MB gzipped) and the rest to parse it and compile the WASM. Every call
@@ -593,29 +593,40 @@ same initialisation. It does a **throwaway render**, not just the
 measured, the import alone still leaves ~540 ms, the throwaway render brings the first
 real call down to ~20 ms.
 
-**That one shared worker is also the source of two bugs `src/lib/ketcher.ts` has to work
-around.** `ketcher-standalone` holds its Indigo worker as a module singleton (`var
-indigoWorker = new WorkerFactory()` in its bundle) and every `IndigoService` shares it —
-this module's and the editor's alike. That makes the ~1.3 s above a once-per-page cost
-whoever pays it, but it also means:
+**That one shared worker is why previews talk to it directly.** `ketcher-standalone` holds
+its Indigo worker as a module singleton (`_indigoWorker ??= …` in its bundle) and every
+`IndigoService` shares it — the editor's and the one `src/lib/ketcher.ts` builds to reach it.
+That makes the ~1.3 s above a once-per-page cost whoever pays it, but `IndigoService` has two
+quirks that break a second user of the worker:
 
 - **A response resolves at most one pending call and consumes them all.**
   `generateImageAsBase64` registers `EE.once(…)` with a handler that resolves only when
-  `msg.inputData` matches, so of two overlapping renders one resolves and the other is
-  dropped with its listener already gone — its promise never settles. Revisiting an
-  experiment used to hit this every time: the route loader re-runs `prewarmKetcher()` while
-  the cached query lets `SchemeEditor` mount in the same tick, and the throwaway render ate
-  the real one's reply. `renderStructure` and `prewarmKetcher` therefore share one queue.
-- **The newest service steals the channel.** `IndigoService`'s constructor does
-  `this.worker.onmessage = …`, an assignment rather than `addEventListener`, and unmounting
-  the editor restores nothing — so opening the sketcher once would leave this module deaf
-  for the rest of the page. Each call takes the channel for its own reply, passes every other
-  reply on to the editor (a reaction load or save waits on one, and would hang without it), and
-  hands the channel back — unless an editor mounted meanwhile and took it.
+  `msg.inputData` matches, so of two overlapping renders one is dropped and its promise never
+  settles. Revisiting an experiment used to hit this every time: the route loader re-runs
+  `prewarmKetcher()` while the cached query lets `SchemeEditor` mount in the same tick.
+- **The newest service steals the channel.** Its constructor does `this.worker.onmessage = …`,
+  an assignment rather than `addEventListener`, and unmounting the editor restores nothing.
 
-A 30 s timeout backs both up, so a reply that is never coming rejects (and drops the
-service, whose abandoned listener would otherwise eat the next response) instead of leaving
-`SchemeEditor` on its skeleton. `ketcher.test.ts` pins all of it against a fake that
+So `renderStructure` uses no `IndigoService` method. It posts the message
+`generateImageAsBase64` would (`{ type: 10, data: { struct, outputFormat, options } }`) and
+waits for the reply with `worker.addEventListener('message', …)`, matching it by command and
+`inputData`. A listener added that way hears every reply whoever holds `onmessage`, and it never
+takes `onmessage` from the editor, so overlapping renders need no queue and a reaction load or
+save in the sketcher is never cut off. Three things this rests on:
+
+- **Ordering.** The worker is only reachable through a service's `worker` field, so the module
+  builds one service, once, and that constructor takes `onmessage`. It is harmless only because
+  it happens before any sketcher exists: the `/_auth` prewarm runs long before anyone can open
+  one. A service built *after* the sketcher would cut it off.
+- **Ketcher internals:** the `worker` field, the message shape, and command number 10
+  (`Command.GenerateImageAsBase64`, not exported). Recheck all three on every Ketcher upgrade.
+- **One known side effect:** a preview's reply also reaches the editor's `onmessage`. An image
+  export from the sketcher's own Save dialog that overlaps a preview can lose its reply to the
+  first quirk. It is the only editor operation that could be affected.
+
+A 30 s timeout turns a reply that is never coming into a rejection instead of leaving
+`SchemeEditor` on its skeleton; it only removes that call's listener, there is nothing to
+rebuild. `ketcher.test.ts` pins all of it against a fake worker and a fake service that
 reproduces both quirks.
 
 **Rendered previews are not cached, deliberately.** Everything after the first render is on
