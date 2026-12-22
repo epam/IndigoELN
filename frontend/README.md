@@ -59,7 +59,7 @@ with a user from the dev environment's pool.
 Served at `https://<domain>/`. The CDK stack uploads a **locally built** `dist/`, so `pnpm run build`
 has to run before `deployment-aws/deploy.sh indigoeln-dev`.
 
-Three pieces make that work, all in `deployment-aws`:
+Four pieces make that work, all in `deployment-aws`:
 
 - **Routing.** `CloudFrontStack.java` gives the bucket the distribution's *default* behaviour, with
   `/assets/*` listed ahead of it for the content-hashed files. Deep links like `/projects/<uuid>` are
@@ -77,3 +77,8 @@ Three pieces make that work, all in `deployment-aws`:
   policy to `dist/csp-hashes.json` as `policy`, `vite preview` serves that same string, and the CDK
   reads it into the shell's and the assets' headers policies at synth time. Changing the policy means editing
   `buildPolicy()` in `vite.config.ts` and redeploying; there is no second copy to keep in sync.
+- **The Indigo `.wasm` is uploaded precompressed.** CloudFront compresses nothing over 10 MB, and
+  the file is 12 MB, so `vite build` writes a Brotli copy to `dist/precompressed/` and a second
+  `BucketDeployment` uploads it under the original key with `Content-Encoding: br`. The main
+  deployment excludes `*.wasm`, and depends on the second one, so a new `index.html` never goes
+  live before its `.wasm`.

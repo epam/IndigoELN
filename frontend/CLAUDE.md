@@ -593,7 +593,10 @@ straight to Ketcher's Indigo worker, with their own render options; see below.
 The first `renderStructure` on a cold page costs **~0.4 s** from a local server, before any
 network time (the default build took ~1.1 s): `ketcher-core` (5.3 MB of JS, 0.7 MB gzipped)
 plus the 12 MB `.wasm`, compiled while it streams in. CloudFront compresses nothing over
-10 MB, so the `.wasm` goes out uncompressed (gzipped it would be 3.8 MB). Every call
+10 MB, so the build also writes a Brotli copy (2.7 MB) to `dist/precompressed/assets/`
+(`precompressWasm` in `vite.config.ts`), and `CloudFrontStack.java` uploads that copy in place
+of the original, with `Content-Encoding: br`, through a deployment of its own. The Docker image
+drops it: nginx serves the original. Every call
 after that is 4–8 ms. `prewarmKetcher()` starts that work early. Reaction thumbnails (experiment lists, search
 results) are rendered from the `rxnfile` in their payload, so Ketcher is needed on most pages:
 the `/_auth` layout calls it once on mount, from `requestIdleCallback`, so it never competes
