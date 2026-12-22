@@ -106,7 +106,7 @@ const fake = vi.hoisted(() => {
   };
 });
 
-vi.mock('ketcher-standalone', () => fake.module);
+vi.mock('ketcher-standalone/dist/binaryWasm', () => fake.module);
 
 /** Fresh module state per test: the memoised worker is module-level. */
 async function loadKetcher() {
@@ -235,13 +235,13 @@ describe('renderStructure', () => {
   it('loads Ketcher again after a failed load', async () => {
     const { prewarmKetcher, renderStructure } = await loadKetcher();
 
-    vi.doMock('ketcher-standalone', () => {
+    vi.doMock('ketcher-standalone/dist/binaryWasm', () => {
       throw new Error('offline');
     });
     prewarmKetcher();
     await expect(renderStructure('offline')).rejects.toThrow();
 
-    vi.doMock('ketcher-standalone', () => fake.module);
+    vi.doMock('ketcher-standalone/dist/binaryWasm', () => fake.module);
     await expect(renderStructure('online')).resolves.toBe('data:image/svg+xml;base64,svg(online)');
   });
 });

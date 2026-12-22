@@ -171,11 +171,12 @@ public class CloudFrontStack {
                 .runtime(FunctionRuntime.JS_2_0)
                 .build();
 
-        // Content-hashed filenames, so they can never go stale. No CSP: it is a document header and
-        // is ignored on a subresource.
+        // Content-hashed filenames, so they can never go stale. The CSP is for Ketcher's Indigo worker
+        // script: a worker follows the policy sent with its own script, not the page's. Every other
+        // asset is a subresource and ignores it.
         ResponseHeadersPolicy frontendAssetsHeaders = ResponseHeadersPolicy.Builder.create(scope, "frontend-assets-headers")
                 .responseHeadersPolicyName("frontend-assets-headers-" + props.envName)
-                .securityHeadersBehavior(securityHeaders(null))
+                .securityHeadersBehavior(securityHeaders(cspPolicy(frontendCode)))
                 .customHeadersBehavior(cacheControl("immutable, max-age=31536000"))
                 .build();
 
@@ -351,8 +352,8 @@ public class CloudFrontStack {
     }
 
     /**
-     * The security headers every frontend response carries, with the app shell's CSP folded in when
-     * one is given. Assets get no CSP: it is a document header, ignored on a subresource.
+     * The security headers every frontend response carries, with the app's CSP folded in when one is
+     * given: the shell and the assets (for the Indigo worker script) get it, config.json does not.
      */
     private ResponseSecurityHeadersBehavior securityHeaders(@Nullable String csp) {
         ResponseSecurityHeadersBehavior.Builder builder = ResponseSecurityHeadersBehavior.builder()

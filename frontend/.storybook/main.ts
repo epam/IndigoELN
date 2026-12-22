@@ -18,7 +18,7 @@ const config: StorybookConfig = {
     // Declaring the array outright fixes the order.
     config.resolve ??= {};
     config.resolve.alias = [
-      // Stories must never load the real Ketcher: ~28 MB of sketcher and Indigo WASM.
+      // Stories must never load the real Ketcher: ~8 MB of sketcher JS and the 12 MB Indigo WASM.
       { find: '@/lib/ketcher', replacement: fileURLToPath(new URL('./mocks/ketcher.ts', import.meta.url)) },
       {
         find: '@/components/chemistry/ketcher-editor',

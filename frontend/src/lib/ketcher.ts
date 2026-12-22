@@ -1,12 +1,12 @@
 /**
  * The one place the app talks to Ketcher outside the editor component itself.
- * Storybook aliases this module to a stub (.storybook/main.ts) so no story drags
- * the 21 MB WASM bundle into the browser test run.
+ * Storybook aliases this module to a stub (.storybook/main.ts) so no story starts
+ * the Indigo worker and its 12 MB WASM in the browser test run.
  *
  * Previews do not go through Ketcher's `IndigoService` at all. They post their render request
  * straight to its Indigo worker and read the reply through `addEventListener`. That sidesteps two
  * defects in `ketcher-standalone@3.21.0`'s `IndigoService`, both rooted in
- * `_indigoWorker ??= new WorkerFactory()` — one worker, shared by every service ever constructed:
+ * `_indigoWorker ??= new Worker(…)` — one worker, shared by every service ever constructed:
  *
  * 1. **A response resolves at most one pending call, but consumes them all.**
  *    `generateImageAsBase64` does `EE.once(GenerateImageAsBase64, action)` and `action`
@@ -52,12 +52,16 @@ const GENERATE_IMAGE_COMMAND = 10;
 let workerPromise: Promise<Worker> | undefined;
 
 /**
- * Ketcher's Indigo worker, reached once and lazily: ketcher-standalone and the Indigo bundle
- * inside it are ~21 MB, so it must never land in the initial chunk. The service built to reach
- * it is dropped straight away; nothing here ever calls one.
+ * Ketcher's Indigo worker, reached once and lazily: loading the module starts the worker, which
+ * fetches and compiles the 12 MB Indigo WASM, so it must never land in the initial chunk. The
+ * service built to reach it is dropped straight away; nothing here ever calls one.
+ *
+ * The `binaryWasm` build serves the WASM as its own file, streamed into the worker, instead of
+ * as base64 inside 21 MB of JS. `ketcher-editor.tsx` must import the very same path: a second
+ * path would be a second copy of the module, with a second worker and a second Indigo.
  */
 function indigoWorker(): Promise<Worker> {
-  workerPromise ??= import('ketcher-standalone')
+  workerPromise ??= import('ketcher-standalone/dist/binaryWasm')
     .then((module) => {
       const service = new module.StandaloneStructServiceProvider().createStructService({});
       return (service as unknown as WorkerHolder).worker;

@@ -95,7 +95,7 @@ function buildPolicy(hashes: CspHashes): string {
     ),
     // Open Sans ships in the bundle via @fontsource, so no font CDN is needed.
     "font-src 'self'",
-    "worker-src 'self' blob:",
+    "worker-src 'self'",
     "media-src 'self' data:",
     "img-src 'self' blob: data:",
   ].join('; ');
@@ -238,6 +238,11 @@ export default defineConfig({
   // Ketcher's bundles were built for webpack and reference the bare `global`.
   define: {
     global: 'globalThis',
+  },
+  // Ketcher's Indigo worker is a module worker that finds its .wasm through `import.meta.url`,
+  // which the default `iife` worker format cannot carry.
+  worker: {
+    format: 'es',
   },
   server: {
     port: 5173,

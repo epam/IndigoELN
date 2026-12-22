@@ -10,7 +10,7 @@ Run from `frontend/`:
 pnpm run dev                 # dev server at http://localhost:5173 — /api proxies to the remote dev backend
 pnpm run build               # vite build → dist/ (also emits src/routeTree.gen.ts)
 pnpm run typecheck           # tsc -b — run it AFTER a build; see below
-pnpm run check:bundle        # asserts the 21 MB Ketcher chunk stayed out of the entry graph
+pnpm run check:bundle        # asserts Ketcher's ~8 MB of JS stayed out of the entry graph
 pnpm run lint                # eslint
 pnpm run format              # prettier --write src/**
 pnpm run format:check        # prettier --check src/**
@@ -539,22 +539,30 @@ Note that `Combobox.Empty` is the popup's `role="status"` live region: Base UI r
 
 ### Chemistry — Ketcher
 
-`ketcher-react` / `ketcher-standalone` / `ketcher-core` 3.21.0. Together they are ~28 MB
-(the Indigo WASM is base64-inlined into `ketcher-standalone`'s bundle, so there is no
-separate `.wasm` asset to resolve), and **the payload must stay behind a dynamic
-`import()`**.
+`ketcher-react` / `ketcher-standalone` / `ketcher-core` 3.21.0. Together they are ~8 MB of
+JS plus the 12 MB Indigo WASM, and **the payload must stay behind a dynamic `import()`**.
+
+**Both modules import `ketcher-standalone/dist/binaryWasm`, never the bare package.** The
+default build carries the worker as base64 inside a 21 MB JS chunk, with the WASM as base64
+inside that again: all of it parsed and decoded on the main thread, and every copy kept in
+memory. `binaryWasm` is the same code with a real worker script and a separate `.wasm` the
+worker streams in (`WebAssembly.instantiateStreaming`). The two imports must stay
+**identical**: a second path is a second copy of the module, with a second worker and a second
+Indigo. The export has no `types` condition, so `src/ketcher-standalone.d.ts` declares it as
+the package's own types. `vite.config.ts` sets `worker.format: 'es'`, because the worker is a
+module worker that finds its `.wasm` through `import.meta.url`.
 
 Note what that does *not* say. A small ketcher-named chunk in `index.html`'s modulepreloads
 is expected: the `/_auth` layout imports `prewarmKetcher` statically, so the ~700-byte
-module holding it joins the entry graph while the 21 MB it dynamically imports does not.
+module holding it joins the entry graph while everything it dynamically imports does not.
 Leaving it there is deliberate — routing `prewarmKetcher` through a dynamic import too
 would make the preload list literally clean, at the cost of a round trip for that shim
 before the prewarm can even start fetching the thing it exists to fetch early.
 
 `pnpm run check:bundle` guards the invariant that actually matters, by size rather than by
 name: it reads the entry and modulepreload chunks out of `dist/index.html` and fails if any
-one exceeds 1 MB or they total more than 1.5 MB (today: 35 chunks, 549 kB, largest 174 kB).
-A static import that stranded the 21 MB chunk in the entry graph would otherwise pass build,
+one exceeds 1 MB or they total more than 1.5 MB (today: 33 chunks, 505 kB, largest 174 kB).
+A static import that stranded Ketcher in the entry graph would otherwise pass build,
 lint and every test, and only show up as an unusable cold load.
 
 Two modules, and only these two, touch the packages:
@@ -582,8 +590,10 @@ throws `there are no ketcherId`. Registering a fake instance in the provider is 
 there breaks a real `<Editor>` as it mounts. Previews therefore post their render request
 straight to Ketcher's Indigo worker, with their own render options; see below.
 
-The first `renderStructure` on a cold page costs **~1.3 s** — ~450 ms to transfer the
-21 MB chunk (7.2 MB gzipped) and the rest to parse it and compile the WASM. Every call
+The first `renderStructure` on a cold page costs **~0.4 s** from a local server, before any
+network time (the default build took ~1.1 s): `ketcher-core` (5.3 MB of JS, 0.7 MB gzipped)
+plus the 12 MB `.wasm`, compiled while it streams in. CloudFront compresses nothing over
+10 MB, so the `.wasm` goes out uncompressed (gzipped it would be 3.8 MB). Every call
 after that is 4–8 ms. `prewarmKetcher()` starts that work early. Reaction thumbnails (experiment lists, search
 results) are rendered from the `rxnfile` in their payload, so Ketcher is needed on most pages:
 the `/_auth` layout calls it once on mount, from `requestIdleCallback`, so it never competes
@@ -643,9 +653,11 @@ result. Don't reintroduce a cache here without a measurement showing the render 
 the thing worth optimising is the cold start, and `prewarmKetcher` already does that.
 
 **CSP:** see *Deploying*
-below. It allows `worker-src 'self' blob:` for the Indigo worker, which
-`ketcher-standalone` builds with `new Blob` + `createObjectURL`, and `img-src 'self'
-blob: data:` for both preview URL kinds. Two more entries are load-bearing here: `script-src` needs
+below. It allows `worker-src 'self'` for the Indigo worker and `img-src 'self'
+blob: data:` for both preview URL kinds. The worker is loaded from `/assets/`, and a worker
+follows the CSP sent **with its own script**, not the page's: so nginx and CloudFront send the
+policy on `/assets/` too, where every other file ignores it. Without that the worker would run
+with no CSP at all, not fail. Two more entries are load-bearing here: `script-src` needs
 `'wasm-unsafe-eval'` or Indigo aborts (a nonce does not cover WASM compilation), and
 `style-src` needs the empty-string hash for emotion's `<style>` carrier or the editor
 renders unstyled. Headless rendering needs only the first of the two. A CSP-blocked worker

@@ -67,12 +67,13 @@ Three pieces make that work, all in `deployment-aws`:
   `/index.html`. It is a rewrite rather than a redirect, so the browser keeps the URL the router
   reads.
 - **Response headers are declarative**, in two `ResponseHeadersPolicy` objects rather than a
-  viewer-response function: HSTS/`X-Content-Type-Options`/`X-Frame-Options` on both, the CSP and
-  `cache-control: no-store` on the shell, `immutable, max-age=31536000` on the assets. A CloudFront
+  viewer-response function: HSTS/`X-Content-Type-Options`/`X-Frame-Options` and the CSP on both,
+  `cache-control: no-store` on the shell, `immutable, max-age=31536000` on the assets. The assets
+  carry the CSP for Ketcher's Indigo worker script, which follows its own response's policy. A CloudFront
   Function would be easier to read but is documented not to run for a range of error responses —
   exactly the responses on which those headers matter most.
 - **The CSP is hash-based**, not nonce-based: this build emits no inline script or style, so no
   per-request nonce — and therefore no Lambda@Edge — is needed. `vite build` writes the assembled
   policy to `dist/csp-hashes.json` as `policy`, `vite preview` serves that same string, and the CDK
-  reads it into the shell's headers policy at synth time. Changing the policy means editing
+  reads it into the shell's and the assets' headers policies at synth time. Changing the policy means editing
   `buildPolicy()` in `vite.config.ts` and redeploying; there is no second copy to keep in sync.
