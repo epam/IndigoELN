@@ -637,6 +637,10 @@ save in the sketcher is never cut off. Three things this rests on:
   export from the sketcher's own Save dialog that overlaps a preview can lose its reply to the
   first quirk. It is the only editor operation that could be affected.
 
+**`src/lib/ketcher.ts` downloads the `.wasm` itself before it starts the worker**, which then takes
+it from the HTTP cache. The worker fetches it only once, so a failed download would leave it dead
+until a reload; this way the next render retries. It also keeps the download out of the timeout below.
+
 A 30 s timeout turns a reply that is never coming into a rejection instead of leaving
 `SchemeEditor` on its skeleton; it only removes that call's listener, there is nothing to
 rebuild. `ketcher.test.ts` pins all of it against a fake worker and a fake service that

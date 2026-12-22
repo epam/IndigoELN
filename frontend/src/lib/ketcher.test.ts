@@ -114,7 +114,12 @@ async function loadKetcher() {
   return import('@/lib/ketcher');
 }
 
+const fetchWasm = vi.fn<typeof fetch>();
+
 beforeEach(() => {
+  // A fresh body per call: a `Response` can be read only once.
+  fetchWasm.mockReset().mockImplementation(async () => new Response('wasm'));
+  vi.stubGlobal('fetch', fetchWasm);
   fake.worker.silent = false;
   fake.worker.onmessage = null;
   fake.worker.listeners.clear();
@@ -122,6 +127,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -243,5 +249,37 @@ describe('renderStructure', () => {
 
     vi.doMock('ketcher-standalone/dist/binaryWasm', () => fake.module);
     await expect(renderStructure('online')).resolves.toBe('data:image/svg+xml;base64,svg(online)');
+  });
+
+  /** The worker loads its WASM once and never retries, so it must not start before a download worked. */
+  it.each([
+    ['the network drops', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the server answers with an error', () => Promise.resolve(new Response('', { status: 404 }))],
+  ])('starts no worker when %s, and downloads the WASM again on the next render', async (_case, failure) => {
+    const { renderStructure } = await loadKetcher();
+    fetchWasm.mockImplementationOnce(failure);
+
+    await expect(renderStructure('offline')).rejects.toThrow();
+    expect(fake.worker.onmessage).toBeNull();
+
+    await expect(renderStructure('online')).resolves.toBe('data:image/svg+xml;base64,svg(online)');
+    expect(fetchWasm).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not count the WASM download against the render timeout', async () => {
+    vi.useFakeTimers();
+    const { renderStructure } = await loadKetcher();
+    fetchWasm.mockImplementationOnce(
+      () => new Promise((resolve) => setTimeout(() => resolve(new Response('wasm')), 60_000)),
+    );
+
+    const settled = vi.fn();
+    void renderStructure('slow').then(settled, settled);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(fake.worker.onmessage).toBeNull();
+    expect(settled).not.toHaveBeenCalled();
+
+    // `waitFor` moves the fake clock on by itself.
+    await vi.waitFor(() => expect(settled).toHaveBeenCalledWith('data:image/svg+xml;base64,svg(slow)'), 5_000);
   });
 });

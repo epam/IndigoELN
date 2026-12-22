@@ -32,6 +32,10 @@
  * It is the only sketcher operation that could be affected.
  */
 
+// By path, since the package does not export it. The build emits the worker's own reference under
+// the same content-hashed name. A Ketcher upgrade that renames the file fails the build here.
+import indigoWasmUrl from '../../node_modules/ketcher-standalone/dist/binaryWasm/indigo-ketcher-1.49.0.wasm?url';
+
 /** Enough of `IndigoService` to reach the worker it shares; not in the public typings. */
 interface WorkerHolder {
   worker: Worker;
@@ -52,17 +56,31 @@ const GENERATE_IMAGE_COMMAND = 10;
 let workerPromise: Promise<Worker> | undefined;
 
 /**
- * Ketcher's Indigo worker, reached once and lazily: loading the module starts the worker, which
- * fetches and compiles the 12 MB Indigo WASM, so it must never land in the initial chunk. The
- * service built to reach it is dropped straight away; nothing here ever calls one.
+ * Puts the WASM in the HTTP cache, where the worker then finds it. The worker fetches it once, as
+ * it starts: if that fails it never answers anything again, and there is no way to replace it.
+ * Downloading here first means a failure can be retried, and that the render timeout below does
+ * not run while a slow connection is still downloading. (A private window's cache is too small for
+ * the uncompressed 12 MB that nginx serves, so there the worker still downloads it again.)
+ */
+async function downloadIndigoWasm(): Promise<void> {
+  const response = await fetch(indigoWasmUrl);
+  if (!response.ok) throw new Error(`Could not load Indigo (HTTP ${response.status})`);
+  // Only a body read to the end is complete, and cached.
+  await response.arrayBuffer();
+}
+
+/**
+ * Ketcher's Indigo worker, reached once and lazily: building the service starts the worker, which
+ * compiles the 12 MB Indigo WASM, so none of it may land in the initial chunk. The service built
+ * to reach it is dropped straight away; nothing here ever calls one.
  *
  * The `binaryWasm` build serves the WASM as its own file, streamed into the worker, instead of
  * as base64 inside 21 MB of JS. `ketcher-editor.tsx` must import the very same path: a second
  * path would be a second copy of the module, with a second worker and a second Indigo.
  */
 function indigoWorker(): Promise<Worker> {
-  workerPromise ??= import('ketcher-standalone/dist/binaryWasm')
-    .then((module) => {
+  workerPromise ??= Promise.all([import('ketcher-standalone/dist/binaryWasm'), downloadIndigoWasm()])
+    .then(([module]) => {
       const service = new module.StandaloneStructServiceProvider().createStructService({});
       return (service as unknown as WorkerHolder).worker;
     })
