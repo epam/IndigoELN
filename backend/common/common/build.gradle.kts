@@ -16,13 +16,13 @@ dependencies {
     api("io.quarkus:quarkus-smallrye-openapi")
     api("io.quarkus:quarkus-rest-client-jackson")
 
-    api("org.jspecify:jspecify:1.0.1")
-    api("org.jetbrains:annotations:26.0.2-1")
-    api("com.google.guava:guava:33.7.2-jre")
+    api("org.jspecify:jspecify")
+    api("org.jetbrains:annotations")
+    api("com.google.guava:guava")
     api("org.apache.commons:commons-math3:3.6.1")
-    api("org.apache.commons:commons-lang3:3.21.0")
+    api("org.apache.commons:commons-lang3")
     api("one.util:streamex:0.9.0")
-    api("org.openapitools:jackson-databind-nullable:0.2.12")
+    api("org.openapitools:jackson-databind-nullable:0.2.13")
 
     api(project(":common:eln-quarkus-extension"))
 

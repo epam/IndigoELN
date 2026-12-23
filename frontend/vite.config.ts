@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import {availableParallelism} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import zlib from 'node:zlib';
 import {storybookTest} from '@storybook/addon-vitest/vitest-plugin';
 import tailwindcss from '@tailwindcss/vite';
 import {tanstackRouter} from '@tanstack/router-plugin/vite';
@@ -95,7 +96,7 @@ function buildPolicy(hashes: CspHashes): string {
     ),
     // Open Sans ships in the bundle via @fontsource, so no font CDN is needed.
     "font-src 'self'",
-    "worker-src 'self' blob:",
+    "worker-src 'self'",
     "media-src 'self' data:",
     "img-src 'self' blob: data:",
   ].join('; ');
@@ -114,6 +115,42 @@ function cspHashes(): PluginOption {
         style: hashesOf(/<style[^>]*>([\s\S]*?)<\/style>/g),
       };
       fs.writeFileSync(CSP_HASHES_FILE, JSON.stringify({ ...hashes, policy: buildPolicy(hashes) }, null, 2));
+    },
+  };
+}
+
+/**
+ * Writes a Brotli copy of each .wasm (Ketcher's Indigo, ~12 MB) to `precompressed/assets/` under the
+ * same name, which CloudFrontStack.java uploads with `Content-Encoding: br`. CloudFront compresses
+ * nothing over 10 MB, so without this the file would be served at full size. It lives inside the
+ * output directory because CodeBuild hands the deploy only `dist/`.
+ *
+ * Quality 10: 2.7 MB in ~9 s. Quality 11 saves another 90 KB for ~17 s; 9 is 2.9 MB in ~1 s.
+ */
+function precompressWasm(): PluginOption {
+  let outDir = 'dist';
+  return {
+    name: 'precompress-wasm',
+    apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      const assets = path.join(outDir, 'assets');
+      const wasm = fs.existsSync(assets) ? fs.readdirSync(assets).filter((name) => name.endsWith('.wasm')) : [];
+      if (wasm.length === 0) return;
+      const target = path.join(outDir, 'precompressed', 'assets');
+      fs.mkdirSync(target, {recursive: true});
+      for (const name of wasm) {
+        const bytes = fs.readFileSync(path.join(assets, name));
+        const compressed = zlib.brotliCompressSync(bytes, {
+          params: {
+            [zlib.constants.BROTLI_PARAM_QUALITY]: 10,
+            [zlib.constants.BROTLI_PARAM_SIZE_HINT]: bytes.length,
+          },
+        });
+        fs.writeFileSync(path.join(target, name), compressed);
+      }
     },
   };
 }
@@ -228,6 +265,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     cspHashes(),
+    precompressWasm(),
     thirdPartyNotices(),
   ],
   resolve: {
@@ -238,6 +276,11 @@ export default defineConfig({
   // Ketcher's bundles were built for webpack and reference the bare `global`.
   define: {
     global: 'globalThis',
+  },
+  // Ketcher's Indigo worker is a module worker that finds its .wasm through `import.meta.url`,
+  // which the default `iife` worker format cannot carry.
+  worker: {
+    format: 'es',
   },
   server: {
     port: 5173,

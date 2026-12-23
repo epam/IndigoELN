@@ -10,7 +10,7 @@ Run from `frontend/`:
 pnpm run dev                 # dev server at http://localhost:5173 — /api proxies to the remote dev backend
 pnpm run build               # vite build → dist/ (also emits src/routeTree.gen.ts)
 pnpm run typecheck           # tsc -b — run it AFTER a build; see below
-pnpm run check:bundle        # asserts the 21 MB Ketcher chunk stayed out of the entry graph
+pnpm run check:bundle        # asserts Ketcher's ~8 MB of JS stayed out of the entry graph
 pnpm run lint                # eslint
 pnpm run format              # prettier --write src/**
 pnpm run format:check        # prettier --check src/**
@@ -539,22 +539,30 @@ Note that `Combobox.Empty` is the popup's `role="status"` live region: Base UI r
 
 ### Chemistry — Ketcher
 
-`ketcher-react` / `ketcher-standalone` / `ketcher-core` 3.17.2. Together they are ~28 MB
-(the Indigo WASM is base64-inlined into `ketcher-standalone`'s bundle, so there is no
-separate `.wasm` asset to resolve), and **the payload must stay behind a dynamic
-`import()`**.
+`ketcher-react` / `ketcher-standalone` / `ketcher-core` 3.21.0. Together they are ~8 MB of
+JS plus the 12 MB Indigo WASM, and **the payload must stay behind a dynamic `import()`**.
+
+**Both modules import `ketcher-standalone/dist/binaryWasm`, never the bare package.** The
+default build carries the worker as base64 inside a 21 MB JS chunk, with the WASM as base64
+inside that again: all of it parsed and decoded on the main thread, and every copy kept in
+memory. `binaryWasm` is the same code with a real worker script and a separate `.wasm` the
+worker streams in (`WebAssembly.instantiateStreaming`). The two imports must stay
+**identical**: a second path is a second copy of the module, with a second worker and a second
+Indigo. The export has no `types` condition, so `src/ketcher-standalone.d.ts` declares it as
+the package's own types. `vite.config.ts` sets `worker.format: 'es'`, because the worker is a
+module worker that finds its `.wasm` through `import.meta.url`.
 
 Note what that does *not* say. A small ketcher-named chunk in `index.html`'s modulepreloads
 is expected: the `/_auth` layout imports `prewarmKetcher` statically, so the ~700-byte
-module holding it joins the entry graph while the 21 MB it dynamically imports does not.
+module holding it joins the entry graph while everything it dynamically imports does not.
 Leaving it there is deliberate — routing `prewarmKetcher` through a dynamic import too
 would make the preload list literally clean, at the cost of a round trip for that shim
 before the prewarm can even start fetching the thing it exists to fetch early.
 
 `pnpm run check:bundle` guards the invariant that actually matters, by size rather than by
 name: it reads the entry and modulepreload chunks out of `dist/index.html` and fails if any
-one exceeds 1 MB or they total more than 1.5 MB (today: 35 chunks, 549 kB, largest 174 kB).
-A static import that stranded the 21 MB chunk in the entry graph would otherwise pass build,
+one exceeds 1 MB or they total more than 1.5 MB (today: 33 chunks, 505 kB, largest 174 kB).
+A static import that stranded Ketcher in the entry graph would otherwise pass build,
 lint and every test, and only show up as an unusable cold load.
 
 Two modules, and only these two, touch the packages:
@@ -564,21 +572,31 @@ Two modules, and only these two, touch the packages:
 | `src/components/chemistry/ketcher-editor.tsx` | the `<Editor>` itself; reached only via `lazy(() => import(…))` from `structure-editor-dialog.tsx` |
 | `src/lib/ketcher.ts` | headless SVG rendering for previews, plus the cache |
 
+Ketcher packages depend on each other as `"*"`, so after an upgrade check that the lockfile holds
+a single `ketcher-core`; a leftover old one satisfies the range and breaks the build.
+`ketcher-core` also imports `events` without declaring it, which `packageExtensions` in
+`pnpm-workspace.yaml` makes up for: without it the build is green and the sketcher never mounts.
+
 `vite.config.ts` defines `global: 'globalThis'` — Ketcher's bundles were built for webpack
-and reference the bare `global`; without it the editor throws on mount. Nothing else is
-needed: the reported SWC crash (epam/ketcher#5565) does not apply here because this app
+and reference the bare `global`; without it the editor throws on mount. No other Vite
+configuration is needed: the reported SWC crash (epam/ketcher#5565) does not apply here because this app
 uses `@vitejs/plugin-react` (Babel), not `-swc`.
 
-**`renderStructure` overrides `getStandardServerOptions` on its own struct service.**
-Ketcher 3.17 has no headless rendering path: every struct-service call resolves its Indigo
-defaults by looking the *calling editor* up in the global `ketcherProvider` and reading
-render settings off it, so a service with no editor throws `there are no ketcherId`. The
-override short-circuits that to Indigo's defaults. Registering a fake instance in the
-provider instead is a trap — `getKetcher(undefined)` hands out the most recently
-registered instance, so a stub sitting in there breaks a real `<Editor>` as it mounts.
+**`renderStructure` never calls a struct service.** Ketcher 3.21 has no headless rendering
+path: every struct-service call resolves its Indigo defaults by looking the *calling editor* up
+in the global `ketcherProvider` and reading render settings off it, so a service with no editor
+throws `there are no ketcherId`. Registering a fake instance in the provider is a trap —
+`getKetcher(undefined)` hands out the most recently registered instance, so a stub sitting in
+there breaks a real `<Editor>` as it mounts. Previews therefore post their render request
+straight to Ketcher's Indigo worker, with their own render options; see below.
 
-The first `renderStructure` on a cold page costs **~1.3 s** — ~450 ms to transfer the
-21 MB chunk (7.2 MB gzipped) and the rest to parse it and compile the WASM. Every call
+The first `renderStructure` on a cold page costs **~0.4 s** from a local server, before any
+network time (the default build took ~1.1 s): `ketcher-core` (5.3 MB of JS, 0.7 MB gzipped)
+plus the 12 MB `.wasm`, compiled while it streams in. CloudFront compresses nothing over
+10 MB, so the build also writes a Brotli copy (2.7 MB) to `dist/precompressed/assets/`
+(`precompressWasm` in `vite.config.ts`), and `CloudFrontStack.java` uploads that copy in place
+of the original, with `Content-Encoding: br`, through a deployment of its own. The Docker image
+drops it: nginx serves the original. Every call
 after that is 4–8 ms. `prewarmKetcher()` starts that work early. Reaction thumbnails (experiment lists, search
 results) are rendered from the `rxnfile` in their payload, so Ketcher is needed on most pages:
 the `/_auth` layout calls it once on mount, from `requestIdleCallback`, so it never competes
@@ -588,28 +606,45 @@ same initialisation. It does a **throwaway render**, not just the
 measured, the import alone still leaves ~540 ms, the throwaway render brings the first
 real call down to ~20 ms.
 
-**That one shared worker is also the source of two bugs `src/lib/ketcher.ts` has to work
-around.** `ketcher-standalone` holds its Indigo worker as a module singleton (`var
-indigoWorker = new WorkerFactory()` in its bundle) and every `IndigoService` shares it —
-this module's and the editor's alike. That makes the ~1.3 s above a once-per-page cost
-whoever pays it, but it also means:
+**That one shared worker is why previews talk to it directly.** `ketcher-standalone` holds
+its Indigo worker as a module singleton (`_indigoWorker ??= …` in its bundle) and every
+`IndigoService` shares it — the editor's and the one `src/lib/ketcher.ts` builds to reach it.
+That makes the ~1.3 s above a once-per-page cost whoever pays it, but `IndigoService` has two
+quirks that break a second user of the worker:
 
 - **A response resolves at most one pending call and consumes them all.**
   `generateImageAsBase64` registers `EE.once(…)` with a handler that resolves only when
-  `msg.inputData` matches, so of two overlapping renders one resolves and the other is
-  dropped with its listener already gone — its promise never settles. Revisiting an
-  experiment used to hit this every time: the route loader re-runs `prewarmKetcher()` while
-  the cached query lets `SchemeEditor` mount in the same tick, and the throwaway render ate
-  the real one's reply. `renderStructure` and `prewarmKetcher` therefore share one queue.
-- **The newest service steals the channel.** `IndigoService`'s constructor does
-  `this.worker.onmessage = …`, an assignment rather than `addEventListener`, and unmounting
-  the editor restores nothing — so opening the sketcher once would leave this module deaf
-  for the rest of the page. Each call reinstalls our handler and hands the channel back.
+  `msg.inputData` matches, so of two overlapping renders one is dropped and its promise never
+  settles. Revisiting an experiment used to hit this every time: the route loader re-runs
+  `prewarmKetcher()` while the cached query lets `SchemeEditor` mount in the same tick.
+- **The newest service steals the channel.** Its constructor does `this.worker.onmessage = …`,
+  an assignment rather than `addEventListener`, and unmounting the editor restores nothing.
 
-A 30 s timeout backs both up, so a reply that is never coming rejects (and drops the
-service, whose abandoned listener would otherwise eat the next response) instead of leaving
-`SchemeEditor` on its skeleton. `ketcher.test.ts` pins all of it against a fake that
-reproduces both quirks; five of its six cases hang against the pre-fix module.
+So `renderStructure` uses no `IndigoService` method. It posts the message
+`generateImageAsBase64` would (`{ type: 10, data: { struct, outputFormat, options } }`) and
+waits for the reply with `worker.addEventListener('message', …)`, matching it by command and
+`inputData`. A listener added that way hears every reply whoever holds `onmessage`, and it never
+takes `onmessage` from the editor, so overlapping renders need no queue and a reaction load or
+save in the sketcher is never cut off. Three things this rests on:
+
+- **Ordering.** The worker is only reachable through a service's `worker` field, so the module
+  builds one service, once, and that constructor takes `onmessage`. It is harmless only because
+  it happens before any sketcher exists: the `/_auth` prewarm runs long before anyone can open
+  one. A service built *after* the sketcher would cut it off.
+- **Ketcher internals:** the `worker` field, the message shape, and command number 10
+  (`Command.GenerateImageAsBase64`, not exported). Recheck all three on every Ketcher upgrade.
+- **One known side effect:** a preview's reply also reaches the editor's `onmessage`. An image
+  export from the sketcher's own Save dialog that overlaps a preview can lose its reply to the
+  first quirk. It is the only editor operation that could be affected.
+
+**`src/lib/ketcher.ts` downloads the `.wasm` itself before it starts the worker**, which then takes
+it from the HTTP cache. The worker fetches it only once, so a failed download would leave it dead
+until a reload; this way the next render retries. It also keeps the download out of the timeout below.
+
+A 30 s timeout turns a reply that is never coming into a rejection instead of leaving
+`SchemeEditor` on its skeleton; it only removes that call's listener, there is nothing to
+rebuild. `ketcher.test.ts` pins all of it against a fake worker and a fake service that
+reproduces both quirks.
 
 **Rendered previews are not cached, deliberately.** Everything after the first render is on
 the 4–8 ms path regardless of which service asks. Since the sketcher must have been
@@ -625,9 +660,11 @@ result. Don't reintroduce a cache here without a measurement showing the render 
 the thing worth optimising is the cold start, and `prewarmKetcher` already does that.
 
 **CSP:** see *Deploying*
-below. It allows `worker-src 'self' blob:` for the Indigo worker, which
-`ketcher-standalone` builds with `new Blob` + `createObjectURL`, and `img-src 'self'
-blob: data:` for both preview URL kinds. Two more entries are load-bearing here: `script-src` needs
+below. It allows `worker-src 'self'` for the Indigo worker and `img-src 'self'
+blob: data:` for both preview URL kinds. The worker is loaded from `/assets/`, and a worker
+follows the CSP sent **with its own script**, not the page's: so nginx and CloudFront send the
+policy on `/assets/` too, where every other file ignores it. Without that the worker would run
+with no CSP at all, not fail. Two more entries are load-bearing here: `script-src` needs
 `'wasm-unsafe-eval'` or Indigo aborts (a nonce does not cover WASM compilation), and
 `style-src` needs the empty-string hash for emotion's `<style>` carrier or the editor
 renders unstyled. Headless rendering needs only the first of the two. A CSP-blocked worker

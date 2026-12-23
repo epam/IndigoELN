@@ -1,8 +1,8 @@
 /**
  * Fails the build if anything oversized lands in the initial module graph.
  *
- * The invariant that matters is Ketcher's: ketcher-standalone plus the Indigo WASM inlined
- * into it is a 21 MB chunk, and it must only ever be reached through a dynamic `import()`.
+ * The invariant that matters is Ketcher's: ~8 MB of JS (and the 12 MB Indigo WASM it starts)
+ * that must only ever be reached through a dynamic `import()`.
  * A stray static import somewhere would pull it into the entry graph and nothing else in
  * the pipeline would notice — the build succeeds, the tests pass, and the app just becomes
  * unusable on a cold load.
@@ -10,7 +10,7 @@
  * It is deliberately a size budget rather than a check for the name "ketcher": the same
  * mistake with any other heavy dependency is just as bad, and chunk names are generated.
  * Note that a *small* ketcher chunk in the preload list is fine and expected — the module
- * holding `prewarmKetcher` is ~700 bytes, and the 21 MB stays behind its `import()`.
+ * holding `prewarmKetcher` is ~700 bytes, and the rest stays behind its `import()`.
  *
  * Budgets are generous on purpose; they catch a category error, not gradual growth.
  * At the time of writing: 527 KB total, 178 KB for the largest single chunk (react-dom).

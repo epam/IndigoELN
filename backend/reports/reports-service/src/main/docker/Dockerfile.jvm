@@ -1,6 +1,10 @@
-FROM registry.access.redhat.com/ubi9/openjdk-25
+FROM registry.access.redhat.com/ubi9/openjdk-25-runtime
 
 ENV LANGUAGE='en_US:en'
+
+USER root
+RUN microdnf install -y --nodocs --setopt=install_weak_deps=0 fontconfig && microdnf clean all
+USER 185
 
 COPY --chown=185 build/quarkus-app/lib/ /deployments/lib/
 COPY --chown=185 build/quarkus-app/*.jar /deployments/

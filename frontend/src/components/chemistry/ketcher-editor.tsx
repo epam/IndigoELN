@@ -1,5 +1,6 @@
 import { type ButtonsConfig, Editor } from 'ketcher-react';
-import { StandaloneStructServiceProvider } from 'ketcher-standalone';
+// The same path as `@/lib/ketcher`, or the two would get separate Indigo workers.
+import { StandaloneStructServiceProvider } from 'ketcher-standalone/dist/binaryWasm';
 
 import 'ketcher-react/dist/index.css';
 
@@ -9,7 +10,7 @@ import type { Ketcher } from 'ketcher-core';
 
 /**
  * The Ketcher sketcher itself. This module — and nothing else — imports ketcher-react,
- * so the ~28 MB behind it stays in one chunk that is only fetched when someone actually
+ * so the ~8 MB of JS behind it stays in chunks that are only fetched when someone actually
  * draws something. Always reach it through `lazy(() => import(...))`.
  */
 

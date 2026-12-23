@@ -20,7 +20,8 @@ ARG VITE_KEYCLOAK_URL
 ARG VITE_KEYCLOAK_REALM
 ARG VITE_KEYCLOAK_CLIENT_ID
 
-RUN pnpm run build
+# The Brotli copy of the .wasm is for the S3 upload only (CloudFrontStack.java); nginx serves the original.
+RUN pnpm run build && rm -rf dist/precompressed
 
 # Reuse the policy the build emitted, so it matches the one CloudFront serves.
 RUN node -e "const {policy}=JSON.parse(require('fs').readFileSync('dist/csp-hashes.json','utf8'));require('fs').writeFileSync('csp.conf','add_header Content-Security-Policy \"'+policy+'\" always;\n')"

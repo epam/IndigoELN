@@ -171,11 +171,12 @@ public class CloudFrontStack {
                 .runtime(FunctionRuntime.JS_2_0)
                 .build();
 
-        // Content-hashed filenames, so they can never go stale. No CSP: it is a document header and
-        // is ignored on a subresource.
+        // Content-hashed filenames, so they can never go stale. The CSP is for Ketcher's Indigo worker
+        // script: a worker follows the policy sent with its own script, not the page's. Every other
+        // asset is a subresource and ignores it.
         ResponseHeadersPolicy frontendAssetsHeaders = ResponseHeadersPolicy.Builder.create(scope, "frontend-assets-headers")
                 .responseHeadersPolicyName("frontend-assets-headers-" + props.envName)
-                .securityHeadersBehavior(securityHeaders(null))
+                .securityHeadersBehavior(securityHeaders(cspPolicy(frontendCode)))
                 .customHeadersBehavior(cacheControl("immutable, max-age=31536000"))
                 .build();
 
@@ -296,7 +297,32 @@ public class CloudFrontStack {
                 .build()
         );
 
-        BucketDeployment.Builder.create(scope, "frontend-s3-deployment")
+        Role frontendDeploymentRole = Role.Builder.create(scope, "frontend-deployment-role")
+                .assumedBy(ServicePrincipal.fromStaticServicePrincipleName("lambda.amazonaws.com"))
+                .managedPolicies(List.of(
+                        ManagedPolicy.fromAwsManagedPolicyName("service-role/AWSLambdaBasicExecutionRole"),
+                        ManagedPolicy.fromAwsManagedPolicyName("service-role/AWSLambdaVPCAccessExecutionRole")
+                ))
+                .build();
+        // the shell is exempted by CACHING_DISABLED at the edge and by frontendShellHeaders at the browser
+        List<CacheControl> immutable = List.of(CacheControl.immutable(), CacheControl.maxAge(Duration.days(365)));
+
+        // Ketcher's Indigo .wasm (~12 MB), uploaded on its own as the Brotli copy the frontend build
+        // writes to dist/precompressed (precompressWasm in vite.config.ts): CloudFront compresses
+        // nothing over 10 MB. The filters confine this deployment, its prune included, to .wasm keys.
+        BucketDeployment wasmDeployment = BucketDeployment.Builder.create(scope, "frontend-wasm-deployment")
+                .sources(List.of(Source.asset(new File(frontendCode, "precompressed").getPath())))
+                .destinationBucket(frontendCodeS3)
+                .exclude(List.of("*"))
+                .include(List.of("*.wasm"))
+                .contentType("application/wasm")
+                .contentEncoding("br")
+                .cacheControl(immutable)
+                .role(frontendDeploymentRole)
+                .memoryLimit(1024)
+                .build();
+
+        BucketDeployment mainDeployment = BucketDeployment.Builder.create(scope, "frontend-s3-deployment")
                 // No destinationKeyPrefix: keys mirror the request URI, so the origin needs no
                 // originPath. mockServiceWorker.js is never registered by the app (msw is Storybook
                 // and vitest only), and csp-hashes.json is read from the local dist at synth time by
@@ -311,24 +337,19 @@ public class CloudFrontStack {
                                 entry("cognitoUserPoolId", props.userPool().getUserPoolId()),
                                 entry("cognitoClientId", props.userPoolClient().getUserPoolClientId())
                         ))))
+                // The .wasm is wasmDeployment's, in both copies: a deployment exclude (unlike the
+                // asset's) also keeps those keys out of this deployment's prune.
+                .exclude(List.of("*.wasm"))
                 .destinationBucket(frontendCodeS3)
                 .distribution(distribution) // invalidate distribution
                 .distributionPaths(List.of("/*"))
-                .cacheControl(List.of( // the shell is exempted by CACHING_DISABLED at the edge and by frontendShellHeaders at the browser
-                        CacheControl.immutable(),
-                        CacheControl.maxAge(Duration.days(365))
-                ))
-                .role(Role.Builder.create(scope, "frontend-deployment-role")
-                        .assumedBy(ServicePrincipal.fromStaticServicePrincipleName("lambda.amazonaws.com"))
-                        .managedPolicies(List.of(
-                                ManagedPolicy.fromAwsManagedPolicyName("service-role/AWSLambdaBasicExecutionRole"),
-                                ManagedPolicy.fromAwsManagedPolicyName("service-role/AWSLambdaVPCAccessExecutionRole")
-                        ))
-                        .build()
-                )
+                .cacheControl(immutable)
+                .role(frontendDeploymentRole)
                 .memoryLimit(1024)
                 .ephemeralStorageSize(Size.mebibytes(2048))
                 .build();
+        // A new index.html must not go live before the .wasm it names is there.
+        mainDeployment.getNode().addDependency(wasmDeployment);
 
         ARecord.Builder.create(scope, "domain-record")
                 .zone(props.hostedZone())
@@ -351,8 +372,8 @@ public class CloudFrontStack {
     }
 
     /**
-     * The security headers every frontend response carries, with the app shell's CSP folded in when
-     * one is given. Assets get no CSP: it is a document header, ignored on a subresource.
+     * The security headers every frontend response carries, with the app's CSP folded in when one is
+     * given: the shell and the assets (for the Indigo worker script) get it, config.json does not.
      */
     private ResponseSecurityHeadersBehavior securityHeaders(@Nullable String csp) {
         ResponseSecurityHeadersBehavior.Builder builder = ResponseSecurityHeadersBehavior.builder()
