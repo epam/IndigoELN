@@ -1,1 +1,3 @@
 pgdata
+backup-*.sql.gz
+eln-data-*.tgz
