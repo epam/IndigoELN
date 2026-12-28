@@ -11,7 +11,6 @@ dependencies {
 }
 
 group = "com.epam.indigoeln"
-version = "3.0.0-SNAPSHOT"
 
 val copyNativeLibs = tasks.register<Copy>("copyNativeLibs") {
     from(configurations.runtimeClasspath.get().filter { it.name.startsWith("indigo-") }.map { zipTree(it)})
