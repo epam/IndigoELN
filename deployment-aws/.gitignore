@@ -11,3 +11,5 @@ target
 cdk.out
 
 *.json
+*.sql.gz
+eln-data-*.tgz

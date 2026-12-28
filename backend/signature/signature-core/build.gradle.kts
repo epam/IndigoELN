@@ -29,7 +29,6 @@ dependencies {
 }
 
 group = "com.epam.indigoeln"
-version = "3.0.0-SNAPSHOT"
 
 val testArtifacts by configurations.creating {
     extendsFrom(configurations.testRuntimeClasspath.get())

@@ -26,9 +26,9 @@
   "createS3Gateway": true,
   // images to use; adjust version or use private ECR repository if building a custom version;
   // the following images are valid for 3.0 release:
-  "postgresImage": "public.ecr.aws/m5k0g6n7/indigoeln/postgres-combined:3.0.0",
-  "elnAwsImage": "public.ecr.aws/m5k0g6n7/indigoeln/eln-aws:3.0.0",
-  "reportsAwsImage": "public.ecr.aws/m5k0g6n7/indigoeln/reports-aws:3.0.0",
-  "signatureAwsImage": "public.ecr.aws/m5k0g6n7/indigoeln/signature-aws:3.0.0",
-  "sampleRegistrationAwsImage": "public.ecr.aws/m5k0g6n7/indigoeln/sampleregistration-aws:3.0.0"
+  "postgresImage": "public.ecr.aws/m5k0g6n7/indigoeln/postgres-combined:3.0.1",
+  "elnAwsImage": "public.ecr.aws/m5k0g6n7/indigoeln/eln-aws:3.0.1",
+  "reportsAwsImage": "public.ecr.aws/m5k0g6n7/indigoeln/reports-aws:3.0.1",
+  "signatureAwsImage": "public.ecr.aws/m5k0g6n7/indigoeln/signature-aws:3.0.1",
+  "sampleRegistrationAwsImage": "public.ecr.aws/m5k0g6n7/indigoeln/sampleregistration-aws:3.0.1"
 }

@@ -125,6 +125,16 @@ Use to log in at `http://localhost` once the stack is up.
 ./stop.sh
 ```
 
+### Backup
+
+With the stack running:
+
+```bash
+./backup.sh
+```
+
+This saves all databases to `backup-<timestamp>.sql.gz` and the attachments to `eln-data-<timestamp>.tgz` in `deployment-compose`.
+
 ### Running your own build
 
 Every application image can be replaced through an environment variable: `POSTGRES_IMAGE`, `FRONTEND_IMAGE`, `ELN_SERVICE_IMAGE`, `REPORTS_SERVICE_IMAGE`, `SIGNATURE_SERVICE_IMAGE`, `SAMPLEREGISTRATION_SERVICE_IMAGE`.
